@@ -318,6 +318,10 @@ Pesce spada cotto|pesce spada|165|24|0|7.5|cotto|140|
 Calamari o seppie cotti|calamari;seppie;seppia|100|18|1.5|2|cotto|150|
 Sgombro cotto|sgombro|235|23|0|16|cotto|120|
 Coniglio cotto|coniglio|175|28|0|7|cotto|140|
+Peperoni ripieni|peperoni ripieni|130|7|8|7.5|cotto|200|
+Zucchine ripiene|zucchine ripiene|110|7|5|7|cotto|200|
+Melanzane ripiene|melanzane ripiene|120|6|7|7.5|cotto|220|
+Pomodori ripieni|pomodori ripieni|115|3|17|4|cotto|200|
 `.trim().split('\n').map((l, i) => {
   const a = l.split('|');
   return { id: 't' + i, name: a[0], al: a[1].split(';'), k: +a[2], p: +a[3], c: +a[4], f: +a[5], state: a[6], por: +a[7], pz: +a[8] || 0 };

@@ -110,6 +110,14 @@ function suggestion() {
   const n = urgent && daysBetween(today(), urgent.stock.exp);
   return { day: d.n, pm, picks, title: (main.length ? main : picks).slice(0, 2).map((c) => c.o.n).join(' e '), sub: urgent ? `Usa ${urgent.stock.name}: ${n < 0 ? 'data superata, controlla' : n === 0 ? 'scade oggi' : n === 1 ? 'scade domani' : `scade tra ${n} giorni`}` : have ? `${have} ${have === 1 ? 'ingrediente è' : 'ingredienti sono'} in dispensa` : `Dal tuo piano, giorno ${d.n}` };
 }
+// Testo per il nutrizionista: "Alimento 80 g, Alimento 20 g", un pasto per riga.
+const nutriMeal = (l) => { const m = new Map(); for (const e of l) m.set(e.n, (m.get(e.n) || 0) + e.g); return [...m].map(([n, g]) => `${n} ${R(g)} g`).join(', '); };
+const nutriDay = (d) => Object.keys(MEALS).filter((m) => peek(d).meals[m]?.length).map((m) => `${MEALS[m]}: ${nutriMeal(peek(d).meals[m])}`).join('\n');
+function nutriText(s) {
+  if (s.scope === 'meal') return nutriMeal(peek(ui.d).meals[s.meal] || []);
+  if (s.scope === 'day') return nutriDay(ui.d);
+  return Array.from({ length: 7 }, (_, i) => addDays(ui.d, i - 6)).filter((d) => nutriDay(d)).map((d) => `${fromIso(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}\n${nutriDay(d)}`).join('\n\n');
+}
 function vOggi() {
   const x = peek(ui.d), g = S.goals[x.type], t = totals(Object.values(x.meals).flat()), left = R(g.k - t.k);
   let h = '';
@@ -137,7 +145,8 @@ function vOggi() {
       <span class="body"><span class="kc"><b>${R(s.k)}</b> kcal</span><span class="split">${l.length ? MK.map(([k]) => `<i class="${k}" style="width:${s[k] * (k === 'f' ? 9 : 4) / tot * 100}%"></i>`).join('') : ''}</span><span class="leg"><em class="p">P ${R(s.p)}</em><em class="c">C ${R(s.c)}</em><em class="f">G ${R(s.f)}</em></span><span class="names">${l.length ? esc(l.map((e) => e.n).join(', ')) : 'Da aggiungere'}</span></span></button>
       <span class="name">${MEALS[m]}</span><button class="add" data-a="add" data-v="${m}" aria-label="Aggiungi a ${MEALS[m]}">+</button></article>`;
   }
-  return h + '</div>';
+  h += '</div>';
+  return t.k ? h + `<button class="btn2" data-a="nutri" data-v="">${ic('doc')}Testo per il nutrizionista</button>` : h;
 }
 const n2 = (v) => Math.round(v * 100) / 100;
 function shopFromPlan(days) {
@@ -204,7 +213,7 @@ function vAltro() {
   <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 11.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 12.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -392,11 +401,13 @@ function showDiet(rows, name, s) {
 }
 
 const V = {
+  nutri: (s) => { const t = nutriText(s); return `${top('Per il nutrizionista')}<div class="chips">${[...(s.meal ? [['meal', MEALS[s.meal]]] : []), ['day', ui.d === today() ? 'Oggi' : dlabel(ui.d)], ['week', 'Ultimi 7 giorni']].map(([k, n]) => `<button data-a="nscope" data-v="${k}" aria-pressed="${s.scope === k}">${esc(n)}</button>`).join('')}</div>
+    <textarea id="nt" rows="9" readonly aria-label="Testo per il nutrizionista">${esc(t || 'Ancora niente da scrivere.')}</textarea><div class="duo"><button class="btn" data-a="ncopy" ${t ? '' : 'disabled'}>Copia</button>${navigator.share ? `<button class="btn2" data-a="nshare" ${t ? '' : 'disabled'}>Invia</button>` : ''}</div>`; },
   meal: (s) => { const x = peek(ui.d), l = x.meals[s.meal] || [], t = totals(l), y = peek(addDays(ui.d, -1)).meals[s.meal];
     return `${top(MEALS[s.meal])}${x.photo?.[s.meal] ? `<img class="cover big" src="${x.photo[s.meal]}" alt="Foto di ${MEALS[s.meal]}">` : ART(s.meal, 'big')}
     <p><b class="num">${R(t.k)} kcal</b><br><small>${macro(t)}${l.some((e) => e.est) ? ', ' + range(t) : ''}</small></p>
     <div>${l.map((e) => `<button class="item line" data-a="edit" data-m="${s.meal}" data-v="${esc(e.id)}"><span>${esc(e.n)}<br><small>${r1(e.g)} g${e.est ? ' stimati' : ''}${e.pid ? ', dalla dispensa' : ''}</small></span><span class="r">${R(e.k * e.g / 100)} kcal</span></button>`).join('') || '<p class="dim">Ancora niente.</p>'}</div>
-    <button class="btn" data-a="add" data-v="${s.meal}">Aggiungi</button>
+    <button class="btn" data-a="add" data-v="${s.meal}">Aggiungi</button>${l.length ? `<button class="btn2" data-a="nutri" data-v="${s.meal}">Testo per il nutrizionista</button>` : ''}
     <div class="duo">${l.length ? `<button class="btn2" data-a="keep" data-v="${s.meal}">Salva nella dieta</button>` : y?.length ? `<button class="btn2" data-a="again" data-v="${s.meal}">Ripeti, ${R(totals(y).k)} kcal</button>` : ''}<label class="btn2 file">${x.photo?.[s.meal] ? 'Cambia foto' : 'Metti una tua foto'}<input type="file" accept="image/*" data-c="cover" hidden></label>${x.photo?.[s.meal] ? `<button class="btn2" data-a="nophoto">Togli la foto</button>` : ''}</div>`; },
   dload: (s) => `${top('Carica la dieta')}${msg(s.msg)}<label class="btn" style="font-size:16px;color:var(--onact)">${s.busy ? 'Leggo il PDF…' : 'Scegli il PDF'}<input type="file" accept="application/pdf,.pdf,.txt" data-c="dietfile" hidden></label>
     <p class="dim">Il file viene letto sul telefono e non viene inviato a nessuno.</p><label>Oppure incolla il testo della dieta<textarea id="lt" rows="7" data-i="lt" placeholder="Pranzo&#10;Pasta integrale 80 g oppure riso 80 g&#10;Petto di pollo 150 g&#10;Olio extravergine 10 g">${esc(s.lt || '')}</textarea></label><button class="btn2" data-a="dparse">Leggi il testo</button>`,
@@ -664,6 +675,9 @@ const A = {
     if (s.old) Object.assign(s.old, base, { id: s.old.id, qty: num(f.qty) }); else S.pantry.push({ ...base, id: uid(), qty: num(f.qty) });
     ui.tab = s.shop ? 'spesa' : 'dispensa'; toastAfter(s.old ? 'Prodotto aggiornato.' : `${f.name}: in dispensa.`, u);
   },
+  nutri(v) { sheet({ t: 'nutri', meal: v, scope: v ? 'meal' : 'day' }); }, nscope(v) { ui.sheet.scope = v; draw(); },
+  async ncopy() { try { await navigator.clipboard.writeText(nutriText(ui.sheet)); toast('Testo copiato.'); } catch { $('#nt').select(); toast('Copia il testo selezionato.'); } },
+  nshare() { navigator.share({ text: nutriText(ui.sheet) }).catch(() => {}); },
   plate(v) { S.plate = +v; save(); const s = ui.sheet; if (s.files) makeShot(s); else redraw(); },
   async analyze() {
     const s = ui.sheet;
