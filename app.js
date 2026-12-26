@@ -204,7 +204,7 @@ function vAltro() {
   <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 10.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 11.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -286,13 +286,33 @@ function pout(s) {
   ${p ? `<small>${g > have ? `In dispensa ne risultano solo ${have} g.` : `In dispensa ne resteranno ${r1(have - g)} g.`}</small>` : ''}
   ${g && (g < 3 || g > 900) ? '<div class="warn">Quantità insolita: controlla se intendevi pezzi o grammi.</div>' : ''}`;
 }
-const MAKES = [['Foto pasto', '1. scatta una foto con la fotocamera posteriore'], ['Foto libreria', '1. fa selezionare una o più foto dalla libreria']].map(([n, first]) => `Crea un comando chiamato "${n}" che riceve un testo come input e poi:
-${first}
-2. ridimensiona le immagini a 1024 pixel di larghezza
-3. usa l'azione "Usa modello", con il modello cloud, dandole come richiesta l'input del comando rapido seguito dalle immagini ridimensionate
-4. copia la risposta negli appunti`);
-const askText = () => PLATE.ask(MEALS[ui.pm || mealNow()].toLowerCase(), S.plate);
-const shortcut = (name) => `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(askText())}`;
+// Un solo comando: prende l'immagine dagli appunti, dove la mette l'app. Testo fisso e senza variabili, l'unica forma che si è dimostrata affidabile.
+const CMD = 'Analizza piatto';
+const MAKE = `Crea un comando chiamato "${CMD}" che:
+1. ottiene il contenuto degli appunti, che è un'immagine
+2. la ridimensiona a 1024 pixel di larghezza
+3. passa l'immagine ridimensionata all'azione "Usa modello", con il modello cloud, e questa richiesta:
+"${PLATE.fixed}"
+4. copia la risposta negli appunti`;
+const RUN = `shortcuts://run-shortcut?name=${encodeURIComponent(CMD)}`;
+// Unisce le foto dello stesso pasto e scrive sotto le misure utili a stimare i pesi.
+async function buildShot(files, note) {
+  const ims = [];
+  for (const f of [...files].slice(0, 4)) { const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode(); ims.push(im); URL.revokeObjectURL(u); }
+  const n = ims.length, cols = n > 1 ? 2 : 1, w = 1024 / cols, hs = ims.map((im) => R(w * im.naturalHeight / im.naturalWidth)), rows = [];
+  for (let i = 0; i < n; i += cols) rows.push(Math.max(...hs.slice(i, i + cols)));
+  const c = document.createElement('canvas'), top = rows.reduce((x, y) => x + y, 0); c.width = 1024; c.height = top + 56;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  ims.forEach((im, i) => g.drawImage(im, (i % cols) * w, rows.slice(0, Math.floor(i / cols)).reduce((x, y) => x + y, 0), w, hs[i]));
+  g.fillStyle = '#000'; g.font = 'bold 30px sans-serif'; g.fillText(note, 16, top + 38, 992);
+  return { url: c.toDataURL('image/jpeg', 0.7), blob: await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png')) };
+}
+const shotNote = (n) => `${MEALS[ui.pm || mealNow()]}. ${S.plate ? `Piatto largo ${S.plate} cm. ` : ''}Forchetta 20 cm.${n > 1 ? ` ${n} foto dello stesso pasto.` : ''}`;
+async function makeShot(s) {
+  s.busy = true; s.msg = ''; redraw();
+  try { s.shot = await buildShot(s.files, shotNote(s.files.length)); } catch { s.shot = null; s.files = null; s.msg = 'Non riesco ad aprire questa foto. Prova con un’altra.'; }
+  s.busy = false; if (ui.sheet === s) redraw();
+}
 const dfood = (f) => { const h = f.ref ? { food: FOODS.find((x) => x.name === f.ref) } : lookup(f.name, f.state, FOODS); return h?.food ? { ...h.food, partial: h.partial } : num(f.k100) ? { name: '', k: num(f.k100), p: 0, c: 0, f: 0, own: true } : null; };
 // Voci di diario di un alimento della foto: intero, oppure base a crudo più condimento.
 function dparts(f) {
@@ -427,9 +447,12 @@ const V = {
     ${s.emsg ? `<p class="warn" role="status">${esc(s.emsg)}</p>` : ''}${s.alts?.length ? `<div class="chips">${s.alts.map((d) => `<button data-a="expalt" data-v="${d}">${fmt(d)}</button>`).join('')}</div>` : ''}
     <label>Oppure scrivila<input id="ex" data-i="extext" value="${esc(s.ext || '')}" placeholder="dodici marzo 2027" autocomplete="off"></label><div class="chips">${[[3, '3 giorni'], [7, '1 settimana'], [30, '1 mese'], [180, '6 mesi']].map(([n, t]) => `<button data-a="exq" data-v="${n}">Tra ${t}</button>`).join('')}</div><div id="exo">${exout(s)}</div></div>` : ''}
     <button class="btn" data-a="fsave">${s.to === 'pantry' ? (s.old ? 'Salva' : 'Metti in dispensa') : 'Continua'}</button>${s.old ? '<button class="btn2" data-a="pdel">Elimina dalla dispensa</button>' : ''}`,
-  photo: (s) => `${top('Pasto da foto')}${msg(s.msg)}<a class="btn" href="${esc(shortcut('Foto pasto'))}">${ic('cam')}Scatta una foto</a><a class="btn" href="${esc(shortcut('Foto libreria'))}">${ic('copy')}Scegli foto già fatte</a>
-    <h3>Quanto è largo il piatto?</h3><div class="chips">${[0, 21, 24, 27, 30].map((n) => `<button data-a="plate" data-v="${n}" aria-pressed="${S.plate === n}">${n ? n + ' cm' : 'Non so'}</button>`).join('')}</div><button class="btn2" data-a="paste">Incolla il risultato</button><label>Risultato del Comando Rapido<textarea id="raw" rows="5" data-i="raw" placeholder="lasagne al forno | cotto | 280 | sicuro">${esc(s.raw || '')}</textarea></label>
-    <button class="btn2" data-a="read">Leggi gli alimenti</button><button class="btn2" data-a="howto">Crea o sistema i comandi</button>`,
+  photo: (s) => `${top('Pasto da foto')}${msg(s.msg)}
+    ${s.busy ? '<p class="warn" role="status">Preparo la foto…</p>' : s.shot ? `<img class="shot" src="${s.shot.url}" alt="Foto da analizzare"><button class="btn" data-a="analyze">${ic('spark')}${s.sent ? 'Analizza di nuovo' : 'Analizza'}</button>${s.sent ? '<p>Quando il comando ha finito, torna qui e incolla.</p>' : ''}`
+      : `<div class="duo"><label class="btn file" style="color:var(--onact)">${ic('cam')}Scatta<input type="file" accept="image/*" capture="environment" data-c="platepic" hidden></label><label class="btn file" style="color:var(--onact)">${ic('copy')}Dalla galleria<input type="file" accept="image/*" multiple data-c="platepic" hidden></label></div>`}
+    <button class="${s.sent ? 'btn' : 'btn2'}" data-a="paste">Incolla il risultato</button>${s.shot ? '<button class="btn2" data-a="photo">Cambia foto</button>' : ''}<h3>Quanto è largo il piatto?</h3><div class="chips">${[0, 21, 24, 27, 30].map((n) => `<button data-a="plate" data-v="${n}" aria-pressed="${S.plate === n}">${n ? n + ' cm' : 'Non so'}</button>`).join('')}</div>
+    <details${s.raw ? ' open' : ''}><summary>Incolla o correggi il testo a mano</summary><label>Risposta del comando<textarea id="raw" rows="5" data-i="raw" placeholder="lasagne al forno | cotto | 280 | sicuro">${esc(s.raw || '')}</textarea></label><button class="btn2" data-a="read">Leggi gli alimenti</button></details>
+    <button class="btn2" data-a="howto">Crea il comando «${CMD}»</button>`,
   review: (s) => `${top('Controlla il piatto')}${msg(s.msg)}${mealSel(S.draft.meal)}${(() => { const l = peek(S.draft.d).meals[S.draft.meal] || []; return l.length ? `<p class="warn">In ${MEALS[S.draft.meal].toLowerCase()} ci sono già ${l.length} ${l.length === 1 ? 'voce' : 'voci'}, ${R(totals(l).k)} kcal. Se è lo stesso piatto, non aggiungerlo di nuovo.</p>` : ''; })()}
     ${S.draft.list.map((f, i) => `<div class="card"><div class="row"><input id="dn${i}" aria-label="Alimento ${i + 1}" data-i="dn" data-n="${i}" value="${esc(f.name)}"><button class="plus" data-a="drm" data-v="${i}" aria-label="Togli ${esc(f.name)}">✕</button></div>
       ${f.unsure ? '<small class="exp">Alimento incerto: controlla il nome.</small>' : ''}${f.raw && PLATE.primo(f.name, FOODS) ? '' : `<div class="row"><input id="dg${i}" aria-label="Grammi" inputmode="decimal" data-i="dg" data-n="${i}" value="${f.g}" style="flex:0 0 92px;font-weight:700"><span>g</span><div class="chips"><button data-a="dst" data-v="${i}">${f.state}</button><button data-a="dwe" data-v="${i}" aria-pressed="${f.weighed}">Pesato</button></div></div>`}
@@ -439,8 +462,7 @@ const V = {
     <div id="dt">${dtot()}</div><button class="btn" data-a="dsave">Aggiungi al diario</button><button class="btn2" data-a="ddrop">Scarta la foto</button>`,
   keep: (s) => `${top(s.id ? 'Modifica pasto salvato' : 'Salva nella dieta')}${msg(s.msg)}<label>Nome<input id="kn" data-i="kname" value="${esc(s.name)}"></label><h3>In quali giorni?</h3><div class="chips">${DAYN.map((n, i) => `<button data-a="kday" data-v="${i}" aria-pressed="${s.days.includes(i)}">${n}</button>`).join('')}</div><button class="btn" data-a="ksave">Salva</button>${s.id ? '<button class="btn2" data-a="kdel">Elimina pasto salvato</button>' : ''}`,
   alt: (s) => { const b = S.saved.find((x) => x.id === s.id), k = totals(b.items).k; const l = S.saved.filter((x) => x.id !== b.id).map((x) => ({ x, d: totals(x.items).k - k })).filter((o) => Math.abs(o.d) <= k * .15).sort((a, c) => Math.abs(a.d) - Math.abs(c.d)); return `${top('Al posto di ' + b.name)}<p class="dim">Pasti salvati entro il 15% di ${R(k)} kcal.</p>${l.map((o) => mealCard(o.x)).join('') || '<p>Nessuna alternativa simile: salva altri pasti che ti piacciono dal diario.</p>'}`; },
-how: () => `${top('I due comandi')}<p>In Comandi Rapidi tocca <b>+</b>, incolla la descrizione e controlla che il nome sia identico.</p>
-    ${['Foto già fatte: «Foto libreria»', 'Foto al momento: «Foto pasto»'].map((t, k) => { const i = 1 - k; return `<div class="card"><h3>${t}</h3><textarea id="ht${i}" rows="6" readonly aria-label="${t}">${esc(MAKES[i])}</textarea><button class="btn" data-a="hcopy" data-v="${i}">Copia la descrizione</button></div>`; }).join('')}`,
+how: () => `${top('Comando «' + CMD + '»')}<p>Si crea una volta sola. In Comandi Rapidi tocca <b>+</b>, incolla questa descrizione e controlla che il nome sia identico.</p><textarea id="ht" rows="10" readonly aria-label="Descrizione del comando">${esc(MAKE)}</textarea><button class="btn" data-a="hcopy">Copia la descrizione</button>`,
   imp: (s) => `${top('Ripristinare la copia?')}<p>Contiene ${Object.keys(s.o.days).length} giorni e ${s.o.pantry.length} prodotti. Sostituisce i dati attuali (${Object.keys(S.days).length} giorni, ${S.pantry.length} prodotti).</p><button class="btn" data-a="impgo">Ripristina</button><button class="btn2" data-a="close">Lascia tutto com’è</button>`
 };
 function exout(s) { return s.f.exp ? `<p>Scade il <b>${fmt(s.f.exp)}</b>${s.f.exp < today() ? ' <span class="exp">(già passata: controlla)</span>' : ''}</p>` : s.ext ? '<small class="exp">Data non capita. Prova «12 marzo 2027» o «03/2027».</small>' : '<small>Puoi anche lasciarla vuota.</small>'; }
@@ -642,12 +664,17 @@ const A = {
     if (s.old) Object.assign(s.old, base, { id: s.old.id, qty: num(f.qty) }); else S.pantry.push({ ...base, id: uid(), qty: num(f.qty) });
     ui.tab = s.shop ? 'spesa' : 'dispensa'; toastAfter(s.old ? 'Prodotto aggiornato.' : `${f.name}: in dispensa.`, u);
   },
-  plate(v) { S.plate = +v; save(); redraw(); },
+  plate(v) { S.plate = +v; save(); const s = ui.sheet; if (s.files) makeShot(s); else redraw(); },
+  async analyze() {
+    const s = ui.sheet;
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': s.shot.blob })]); } catch { s.msg = 'Non riesco a copiare la foto. Riprova.'; return redraw(); }
+    s.sent = true; s.msg = ''; redraw(); location.href = RUN;
+  },
   draw0(v, b) { const f = S.draft.list[b.dataset.n]; f.raw = +v; save(); redraw(); }, dref(v, b) { S.draft.list[b.dataset.n].ref = v; save(); redraw(); }, dpor(v, b) { S.draft.list[b.dataset.n].g = +v; save(); redraw(); },
-  photo() { if (ui.sheet?.t === 'add') ui.pm = ui.sheet.meal; sheet({ t: 'photo', raw: '' }); },
-  async paste() { const s = ui.sheet; try { s.raw = await navigator.clipboard.readText(); A.read(); } catch { $('#raw').focus(); toast('Tieni premuto nel riquadro e scegli Incolla.'); } },
+  photo() { if (ui.sheet?.t === 'add') ui.pm = ui.sheet.meal; if (ui.sheet?.t === 'review') ui.pm = S.draft.meal; sheet({ t: 'photo', raw: '' }); },
+  async paste() { const s = ui.sheet; try { s.raw = await navigator.clipboard.readText(); A.read(); } catch { $('#raw').closest('details').open = true; $('#raw').focus(); toast('Tieni premuto nel riquadro e scegli Incolla.'); } },
   read() {
-    const s = ui.sheet, l = parsePhoto(s.raw || ''); if (!l.length) { s.msg = 'Non trovo alimenti. Ogni riga deve essere: nome | cotto o crudo | grammi | sicuro o incerto.'; return draw(); }
+    const s = ui.sheet, l = parsePhoto(s.raw || ''); if (!l.length) { if (/(carica|alleg|inviam|fornisc)\w*.{0,40}(foto|immagin)|non (vedo|hai alleg|posso)/i.test(s.raw || '')) { s.msg = 'L’IA dice di non aver ricevuto la foto. Tocca di nuovo «Analizza» e incolla la nuova risposta.'; s.raw = ''; return draw(); } s.msg = 'Non trovo alimenti. Ogni riga deve essere: nome | cotto o crudo | grammi | sicuro o incerto.'; return draw(); }
     S.draft ||= { d: ui.d, meal: ui.pm || mealNow(), oil: null, list: [] }; S.draft.list.push(...l.map((f) => ({ ...f, gp: f.g, weighed: false, k100: '' }))); save(); render(); sheet({ t: 'review' });
   },
   draft() { sheet({ t: 'review' }); }, dadd() { S.draft.list.push({ name: '', state: 'cotto', g: 100, gp: 0, unsure: false, weighed: false, k100: '' }); save(); draw(); $('#dn' + (S.draft.list.length - 1)).focus(); },
@@ -663,7 +690,7 @@ const A = {
     if (D.oil) l.push(entry({ n: 'Olio e condimenti', g: D.oil, k: 884, f: 100, est: true }));
     ui.d = D.d; ui.tab = 'oggi'; S.draft = null; toastAfter(`Pasto aggiunto.${n ? ` Scorte scalate: ${n}.` : ''}`, u);
   },
-  howto() { sheet({ t: 'how' }); }, async hcopy(v) { try { await navigator.clipboard.writeText(MAKES[v]); toast('Descrizione copiata.'); } catch { $('#ht' + v).select(); toast('Copia il testo selezionato.'); } },
+  howto() { sheet({ t: 'how' }); }, async hcopy() { try { await navigator.clipboard.writeText(MAKE); toast('Descrizione copiata.'); } catch { $('#ht').select(); toast('Copia il testo selezionato.'); } },
   dday(v) { ui.dietDay = +v; render(); }, keep(v) { sheet({ t: 'keep', meal: v, name: peek(ui.d).meals[v].map((e) => e.n).slice(0, 2).join(' e ').slice(0, 60), days: [wd(ui.d)] }); },
   sedit(v) { const m = S.saved.find((x) => x.id === v); sheet({ t: 'keep', id: v, name: m.name, days: [...m.days] }); }, kday(v) { const s = ui.sheet; v = +v; s.days = s.days.includes(v) ? s.days.filter((x) => x !== v) : [...s.days, v]; draw(); },
   ksave() { const s = ui.sheet, u = snap(); if (!s.name.trim()) { s.msg = 'Scrivi un nome.'; return draw(); } if (s.id) Object.assign(S.saved.find((x) => x.id === s.id), { name: s.name.trim(), days: s.days }); else S.saved.push({ id: uid(), name: s.name.trim(), meal: s.meal, days: s.days, items: peek(ui.d).meals[s.meal].map((e) => { const { pid, used, gp, ...r } = e; return r; }) }); toastAfter('Salvato nella dieta.', u); },
@@ -688,6 +715,7 @@ document.addEventListener('change', async (e) => {
   if (t.dataset.i === 'name' && ui.sheet?.t === 'ditem') { dfill(ui.sheet.f); return void setTimeout(() => { if (ui.sheet?.t === 'ditem') draw(); }, 120); }
   if (c === 'usda') { S.usda = t.value.trim(); save(); return; }
   if (c === 'cover' && t.files[0]) return void setCover(t.files[0], ui.sheet);
+  if (c === 'platepic' && t.files.length) { const s = ui.sheet; s.files = [...t.files]; s.sent = false; return void makeShot(s); }
   if (c === 'exppic' && t.files[0]) return void readExp(t.files[0], ui.sheet);
   if (c === 'dietfile' && t.files[0]) return void readDiet(t.files[0], ui.sheet);
   if (c === 'meal') { if (ui.sheet.t === 'review') { S.draft.meal = t.value; save(); } else { ui.sheet.meal = t.value; if (ui.sheet.t === 'comp') draw(); } }

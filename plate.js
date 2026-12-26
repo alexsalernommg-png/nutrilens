@@ -29,18 +29,8 @@ const PLATE = (() => {
     return foods.map((f) => ({ f, s: Math.max(...f.al.map((a) => { const t = toks(a), hit = t.filter((x) => w.includes(x)).length; return hit ? hit * 10 - (t.length - hit) * 4 : 0; })) }))
       .filter((x) => x.s > 0 && x.f.name !== chosen && x.f.state !== 'crudo').sort((a, b) => b.s - a.s).slice(0, 3).map((x) => x.f.name);
   }
-  // Istruzioni per l'IA: le manda l'app a ogni scatto, così migliorano senza ritoccare il Comando.
-  const ask = (meal, plate) => `Guarda la foto di un pasto (${meal}, cucina italiana) e stima cosa c'è e quanto pesa.
-Prima ragiona in massimo tre righe: usa come scala ${plate ? `il piatto, largo ${plate} cm da bordo a bordo, e` : ''} una forchetta da tavola, lunga circa 20 cm; valuta che parte del piatto copre ogni alimento e quanto è alto il cibo, perché visto dall'alto sembra meno di quello che è.
-Poi scrivi una riga per alimento, esattamente così:
-nome | cotto o crudo | grammi | sicuro o incerto
-Regole:
-- Nomi italiani semplici e completi: formato e condimento per i primi, taglio e cottura per la carne, per esempio "rigatoni al sugo di pomodoro".
-- Un piatto composto è una riga sola, con il peso totale condimento compreso. Alimenti separati nel piatto sono righe separate.
-- Pesa solo la parte commestibile, come si trova nel piatto. Se vedi pezzi contabili, contali e moltiplica.
-- Controlla il peso con le porzioni abituali: un primo condito 250-350 g, un secondo di carne o pesce 120-180 g, un contorno 150-200 g. Scostati se la foto mostra chiaramente altro.
-- Se le foto sono più di una, mostrano lo stesso pasto: conta ogni alimento una volta sola.
-- Scrivi "incerto" se non sei sicuro di cosa sia. Non contare due volte lo stesso alimento e non calcolare le calorie.`;
-  return { primo, split, near, ask };
+  // Istruzioni per l'IA, in un solo paragrafo e senza virgolette: vanno incollate nel Comando. Le misure stanno scritte sotto la foto.
+  const fixed = "Guarda la foto di un pasto italiano. Sotto la foto è scritto quale pasto è e quanto misurano piatto e forchetta: usale come scala. Se le foto sono più di una mostrano lo stesso pasto. Prima ragiona in massimo tre righe su quanto spazio copre ogni alimento e quanto è alto, perché dall'alto sembra meno di quello che è. Poi scrivi una riga per alimento in questo formato: nome | cotto o crudo | grammi | sicuro o incerto. Usa nomi italiani semplici e completi, con formato e condimento per i primi. Un piatto composto è una riga sola con il peso totale, condimento compreso; alimenti separati sono righe separate. Pesa solo la parte commestibile. Come controllo, un primo condito pesa di solito 250-350 grammi, un secondo 120-180, un contorno 150-200. Non contare due volte lo stesso alimento e non calcolare le calorie.";
+  return { primo, split, near, fixed };
 })();
 if (typeof module !== 'undefined') module.exports = PLATE;
