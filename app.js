@@ -203,7 +203,7 @@ function vAltro() {
   <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 7.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -223,8 +223,8 @@ const snap = () => JSON.stringify(S);
 // ---------- finestre ----------
 const dlg = $('#dlg');
 let stream = null, loop = 0;
-const stopCam = () => { clearTimeout(loop); stream?.getTracks().forEach((t) => t.stop()); stream = null; };
-function close() { stopCam(); rec?.abort?.(); ui.sheet = null; if (dlg.open) dlg.close(); }
+const stopCam = () => { clearTimeout(loop); stream?.getTracks().forEach((t) => t.stop()); stream = null; const v = $('#vid'); if (v) { v.pause(); v.srcObject = null; } };
+function close() { stopCam(); stopRec(); ui.sheet = null; if (dlg.open) dlg.close(); }
 function sheet(s) { stopCam(); ui.sheet = s; draw(); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
 const top = (t) => `<div class="row"><h2>${esc(t)}</h2><button class="x" data-a="close" aria-label="Chiudi">✕</button></div>`;
 const msg = (m) => m ? `<div class="warn" role="alert">${esc(m)}</div>` : '';
@@ -398,8 +398,9 @@ const V = {
     <label>Nome<input id="fn" data-i="name" value="${esc(s.f.name)}"></label><div><small>Valori per 100 g</small>${nutFields(s.f)}</div>
     <div class="chips"><button data-a="fst" data-v="crudo" aria-pressed="${s.f.state === 'crudo'}">Peso da crudo</button><button data-a="fst" data-v="cotto" aria-pressed="${s.f.state === 'cotto'}">Da cotto</button><button data-a="fst" data-v="" aria-pressed="${!s.f.state}">Non conta</button></div>
     ${s.to === 'pantry' ? `<label>Quantità in grammi o ml<input id="fq" inputmode="decimal" data-i="fqty" value="${esc(s.f.qty)}"></label>
-    <div class="card"><h3>Scadenza</h3><button class="btn" data-a="voice">${ic('mic')}<span>Dilla a voce</span></button>
-    <label>Oppure scrivi, detta o tieni premuto per «Scansiona testo»<input id="ex" data-i="extext" value="${esc(s.ext || '')}" placeholder="dodici marzo 2027" autocomplete="off"></label><div class="chips">${[[3, '3 giorni'], [7, '1 settimana'], [30, '1 mese'], [180, '6 mesi']].map(([n, t]) => `<button data-a="exq" data-v="${n}">Tra ${t}</button>`).join('')}</div><div id="exo">${exout(s)}</div></div>` : ''}
+    <div class="card"><h3>Scadenza</h3>${s.reading ? `<p role="status" id="rd" class="warn">${esc(s.reading)}</p><button class="btn2" data-a="rdstop">Annulla</button>` : `<div class="duo"><label class="btn file" style="color:var(--onact)">${ic('cam')}Fotografa<input type="file" accept="image/*" capture="environment" data-c="exppic" hidden></label><button class="btn" data-a="voice">${ic('mic')}<span>${esc(s.hear || 'Dilla a voce')}</span></button></div>`}
+    ${s.emsg ? `<p class="warn" role="status">${esc(s.emsg)}</p>` : ''}${s.alts?.length ? `<div class="chips">${s.alts.map((d) => `<button data-a="expalt" data-v="${d}">${fmt(d)}</button>`).join('')}</div>` : ''}
+    <label>Oppure scrivila<input id="ex" data-i="extext" value="${esc(s.ext || '')}" placeholder="dodici marzo 2027" autocomplete="off"></label><div class="chips">${[[3, '3 giorni'], [7, '1 settimana'], [30, '1 mese'], [180, '6 mesi']].map(([n, t]) => `<button data-a="exq" data-v="${n}">Tra ${t}</button>`).join('')}</div><div id="exo">${exout(s)}</div></div>` : ''}
     <button class="btn" data-a="fsave">${s.to === 'pantry' ? (s.old ? 'Salva' : 'Metti in dispensa') : 'Continua'}</button>${s.old ? '<button class="btn2" data-a="pdel">Elimina dalla dispensa</button>' : ''}`,
   photo: (s) => `${top('Pasto da foto')}${msg(s.msg)}<a class="btn" href="shortcuts://run-shortcut?name=Foto%20pasto">${ic('cam')}Scatta con «Foto pasto»</a>
     <button class="btn2" data-a="paste">Incolla il risultato</button><label>Risultato del Comando Rapido<textarea id="raw" rows="5" data-i="raw" placeholder="lasagne al forno | cotto | 280 | sicuro">${esc(s.raw || '')}</textarea></label>
@@ -475,16 +476,44 @@ async function gotCode(code, s) {
 function portion(f, meal, old, m) {
   sheet({ t: 'portion', f: { ...f, name: f.name || f.n }, meal, old, m, unit: 'g', qty: String(old ? old.g : R(f.por || 100)), est: old ? old.est : true });
 }
-let rec = null;
+// Dettatura. Su iPhone il riconoscimento può restare appeso senza dare né testo né errore:
+// ogni ascolto parte da zero, si chiude da solo e ha un tempo massimo.
+let rec = null, recT = 0, recMiss = 0;
+function stopRec() { clearTimeout(recT); const x = rec; rec = null; if (x) { x.onresult = x.onerror = x.onend = null; try { x.abort(); } catch { /* già chiuso */ } } }
+const redraw = () => { const y = dlg.scrollTop; draw(); dlg.scrollTop = y; };
 function voice() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, s = ui.sheet, b = $('[data-a=voice] span');
-  const alt = () => { if (ui.sheet !== s) return; $('#ex').focus(); toast('Tocca il microfono della tastiera e di’ la data.'); };
-  if (!SR) return alt();
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, s = ui.sheet;
+  if (rec) { stopRec(); s.hear = ''; return redraw(); }
+  const fail = (why) => {
+    stopRec(); if (ui.sheet !== s) return; s.hear = ''; recMiss++;
+    s.emsg = why === 'not-allowed' ? 'Il microfono non è permesso per questa app. Usa la foto o scrivi la data.' : recMiss > 1 ? 'Il microfono dell’iPhone si è bloccato. Usa la foto della scadenza, oppure chiudi del tutto l’app e riaprila.' : 'Non ti ho sentito. Tocca di nuovo e parla subito, o usa la foto.';
+    redraw();
+  };
+  stopRec(); stopCam();
+  if (!SR) return fail('not-allowed');
+  let text = '';
+  const done = () => { stopRec(); if (ui.sheet !== s) return; recMiss = 0; s.hear = ''; s.emsg = ''; s.alts = []; s.ext = text; s.f.exp = parseDate(text, today()) || ''; redraw(); };
   try {
-    rec = new SR(); rec.lang = 'it-IT'; rec.interimResults = false; b.textContent = 'Ti ascolto…';
-    rec.onresult = (e) => { if (ui.sheet !== s) return; s.ext = e.results[0][0].transcript; s.f.exp = parseDate(s.ext, today()) || ''; draw(); };
-    rec.onerror = alt; rec.onend = () => { const x = $('[data-a=voice] span'); if (x) x.textContent = 'Dilla a voce'; }; rec.start();
-  } catch { alt(); }
+    const x = rec = new SR(); x.lang = 'it-IT'; x.interimResults = true; x.continuous = false;
+    x.onresult = (e) => {
+      text = [...e.results].map((y) => y[0].transcript).join(' ').trim(); if (!text) return;
+      clearTimeout(recT); if (e.results[e.results.length - 1].isFinal) return done();
+      const b = $('[data-a=voice] span'); if (b) b.textContent = text; recT = setTimeout(done, 1600);
+    };
+    x.onerror = (e) => (text ? done() : fail(e.error === 'service-not-allowed' ? 'not-allowed' : e.error)); x.onend = () => (text ? done() : fail());
+    s.hear = 'Ti ascolto… (tocca per fermare)'; s.emsg = ''; recT = setTimeout(() => fail(), 8000); x.start(); redraw();
+  } catch { fail(); }
+}
+async function readExp(file, s) {
+  stopRec(); s.hear = ''; s.emsg = ''; s.alts = []; s.reading = 'Apro la foto…'; redraw();
+  const step = (t) => { s.reading = t; const e = $('#rd'); if (e && ui.sheet === s) e.textContent = t; };
+  try {
+    const l = await EXPIRY.read(file, today(), step, () => ui.sheet === s && !!s.reading); if (ui.sheet !== s || !s.reading) return;
+    s.reading = '';
+    if (l.length) { s.f.exp = l[0]; s.ext = fmt(l[0]); s.alts = l.slice(1, 4); s.emsg = 'Letta dalla foto: confrontala con la confezione.'; }
+    else s.emsg = 'Data non riconosciuta: non ho cambiato nulla. Riprova più da vicino, con la data al centro e senza riflessi, oppure scrivila.';
+  } catch (e) { s.reading = ''; s.emsg = e.message === 'rete' ? 'Il lettore non si è scaricato: serve internet la prima volta. Scrivi la data o riprova.' : 'Non riesco ad aprire questa foto. Riprova o scrivi la data.'; }
+  if (ui.sheet === s) redraw();
 }
 
 // Ritaglia e riduce la tua foto per la copertina del pasto.
@@ -571,7 +600,8 @@ const A = {
   pnew() { sheet({ t: 'food', to: 'pantry', f: { name: '', k: '', p: '', c: '', f: '', state: '', qty: '', exp: '' } }); },
   pedit(v) { const p = S.pantry.find((x) => x.id === v); sheet({ t: 'food', to: 'pantry', old: p, f: { ...p }, ext: '' }); },
   pdel() { const u = snap(), s = ui.sheet; S.pantry = S.pantry.filter((p) => p !== s.old); toastAfter('Eliminato dalla dispensa.', u); },
-  exq(v) { const s = ui.sheet, y = dlg.scrollTop; s.f.exp = addDays(today(), +v); s.ext = fmt(s.f.exp); draw(); dlg.scrollTop = y; },
+  rdstop() { ui.sheet.reading = ''; redraw(); }, expalt(v) { const s = ui.sheet; s.alts = [s.f.exp, ...s.alts.filter((x) => x !== v)].filter(Boolean); s.f.exp = v; s.ext = fmt(v); redraw(); },
+  exq(v) { const s = ui.sheet, y = dlg.scrollTop; s.emsg = ''; s.alts = []; s.f.exp = addDays(today(), +v); s.ext = fmt(s.f.exp); draw(); dlg.scrollTop = y; },
   fst(v) { ui.sheet.f.state = v; draw(); }, voice,
   fsave() {
     const s = ui.sheet, f = s.f, u = snap(); f.name = String(f.name).trim();
@@ -630,6 +660,7 @@ document.addEventListener('change', async (e) => {
   if (t.dataset.i === 'name' && ui.sheet?.t === 'ditem') { dfill(ui.sheet.f); return void setTimeout(() => { if (ui.sheet?.t === 'ditem') draw(); }, 120); }
   if (c === 'usda') { S.usda = t.value.trim(); save(); return; }
   if (c === 'cover' && t.files[0]) return void setCover(t.files[0], ui.sheet);
+  if (c === 'exppic' && t.files[0]) return void readExp(t.files[0], ui.sheet);
   if (c === 'dietfile' && t.files[0]) return void readDiet(t.files[0], ui.sheet);
   if (c === 'meal') { if (ui.sheet.t === 'review') { S.draft.meal = t.value; save(); } else { ui.sheet.meal = t.value; if (ui.sheet.t === 'comp') draw(); } }
   if (c === 'goal') { const n = num(t.value); if (n) { S.goals[t.dataset.t][t.dataset.k] = R(n); save(); toast('Obiettivo salvato.'); } else t.value = S.goals[t.dataset.t][t.dataset.k]; }
