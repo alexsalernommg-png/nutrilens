@@ -6,21 +6,34 @@ const STOP = new Set('di a da in con su per al allo alla alle ai agli del della 
 const stem = (w) => (/^\d+$/.test(w) || w.length < 4 ? w : w.replace(/[aeiou]+$/, '').replace(/h$/, ''));
 const toks = (t) => plain(t).split(/[^a-z0-9]+/).filter((w) => w && !STOP.has(w)).map(stem);
 
+// I formati di pasta valgono come "pasta" e il "sugo" di un primo è pomodoro (o ragù, se di carne).
+const PASTAS = new Set('spaghetti spaghettoni spaghettini penne pennette rigatoni mezze maniche fusilli farfalle bucatini linguine tagliatelle tagliolini fettuccine pappardelle orecchiette trofie trenette maccheroni paccheri conchiglie conchiglioni sedani sedanini ditali ditalini tortiglioni ziti bavette vermicelli capellini casarecce caserecce gemelli cavatelli pici strozzapreti garganelli tonnarelli scialatielli mafalde malloreddus reginette tubetti'.split(' ').map(stem));
+const FIRSTS = ['pasta', 'gnocchi', 'risotto', 'ravioli'].map(stem);
+function dish(name) {
+  let w = toks(name), n = w.length; const p = stem('pasta');
+  if (PASTAS.has(w[0])) { const s = w.filter((x) => PASTAS.has(x)).length; n -= s - 1; w = [p, ...w]; }
+  if (!FIRSTS.includes(w[0]) || /pasta (di mandorl|frolla|sfoglia|d.acciugh|di acciugh|brise)/.test(plain(name))) return { w, n, head: '' };
+  if (/bolognese|sugo di carne/.test(plain(name))) { w = w.filter((x) => !/^(sug|carn|bolognes)$/.test(x)).concat('rag'); n = new Set(w.filter((x) => !PASTAS.has(x))).size; }
+  else if (w.includes('sug')) { if (w.includes('pomodor')) n--; else w = [...w, 'pomodor']; }
+  return { w, n, head: w[0] };
+}
+
 // Cerca l'alimento con il nome più specifico tutto contenuto nel testo.
 function lookup(name, state, foods) {
-  const w = toks(name);
+  const { w, n, head } = dish(name);
   let best = null, score = 0;
   // "prosciutto crudo/cotto" sono alimenti diversi, non stati di cottura
   const full = plain(name);
-  if (/prosciutto/.test(full)) return { food: foods.find((f) => f.name === (/cotto/.test(full) ? 'Prosciutto cotto' : 'Prosciutto crudo')), partial: w.length > 1 };
+  if (/prosciutto/.test(full)) return { food: foods.find((f) => f.name === (/cotto/.test(full) ? 'Prosciutto cotto' : 'Prosciutto crudo')), partial: n > 1 };
   for (const f of foods) for (const al of f.al || [f.name]) {
     const a = toks(al);
     if (!a.length || !a.every((x) => w.includes(x))) continue;
+    if (head && !a.some((x) => x === head || PASTAS.has(x))) continue; // un primo non è mai solo il suo condimento
     const s = a.length * 10 + (state && f.state === state ? 2 : f.state ? 0 : 1);
     if (s > score) { score = s; best = f; }
   }
   if (!best) return null;
-  return { food: best, partial: w.length > Math.floor(score / 10) };
+  return { food: best, partial: n > Math.floor(score / 10) };
 }
 
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];

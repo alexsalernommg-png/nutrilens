@@ -203,7 +203,7 @@ function vAltro() {
   <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 7.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 8.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -623,7 +623,7 @@ const A = {
     S.draft ||= { d: ui.d, meal: ui.pm || mealNow(), oil: null, list: [] }; S.draft.list.push(...l.map((f) => ({ ...f, gp: f.g, weighed: false, k100: '' }))); save(); render(); sheet({ t: 'review' });
   },
   draft() { sheet({ t: 'review' }); }, dadd() { S.draft.list.push({ name: '', state: 'cotto', g: 100, gp: 0, unsure: false, weighed: false, k100: '' }); save(); draw(); $('#dn' + (S.draft.list.length - 1)).focus(); },
-  drm(v) { S.draft.list.splice(+v, 1); save(); draw(); }, dst(v) { const f = S.draft.list[v]; f.state = f.state === 'cotto' ? 'crudo' : 'cotto'; save(); draw(); }, dwe(v) { const f = S.draft.list[v]; f.weighed = !f.weighed; save(); draw(); },
+  drm(v) { S.draft.list.splice(+v, 1); save(); draw(); }, dst(v) { const f = S.draft.list[v]; f.state = f.state === 'cotto' ? 'crudo' : 'cotto'; f.gp = 0; save(); draw(); }, dwe(v) { const f = S.draft.list[v]; f.weighed = !f.weighed; save(); draw(); },
   oil(v) { S.draft.oil = +v; ui.sheet.msg = ''; save(); draw(); }, ddrop() { const u = snap(); S.draft = null; toastAfter('Foto scartata.', u); },
   dsave() {
     const s = ui.sheet, D = S.draft; const no = (m) => { s.msg = m; draw(); dlg.scrollTop = 0; };
