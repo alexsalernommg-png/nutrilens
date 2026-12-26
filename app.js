@@ -58,7 +58,7 @@ function normal(o) {
 }
 let S = fresh(), broken = false, noStore = false;
 try { const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY); if (raw) { try { S = normal(JSON.parse(raw)); } catch { broken = true; localStorage.setItem(KEY + '-danneggiato', raw); } } } catch { noStore = true; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); noStore = false; } catch { noStore = true; } };
+const save = () => { syncSoon(); try { localStorage.setItem(KEY, JSON.stringify(S)); noStore = false; } catch { noStore = true; } };
 const ui = { tab: 'oggi', d: today(), now: today(), sheet: null, dietDay: wd(today()), q: '' };
 const day = (d = ui.d) => (S.days[d] ||= { type: 'base', meals: {} });
 const peek = (d) => S.days[d] || { type: 'base', meals: {} };
@@ -134,7 +134,8 @@ function vOggi() {
   else if (!S.diet.plan.length) h += `<button class="hero" data-a="dload">${ic('doc')}<span><small>Parti dal tuo piano</small><b>Carica la dieta in PDF</b><small>Poi componi i pasti con un tocco</small></span>${ic('chev')}</button>`;
   const y = peek(addDays(ui.d, -1)), rm = mealNow(), ym = y.meals[rm]?.length ? rm : Object.keys(MEALS).find((m) => y.meals[m]?.length && !x.meals[m]?.length);
   h += `<div class="quick"><button data-a="comp" data-v="">${ic('pot')}Componi</button><button data-a="add" data-v="">${ic('search')}Cerca</button><button data-a="again" data-v="${ym || ''}" ${ym ? '' : 'disabled'}>${ic('copy')}Ripeti ${ui.d === today() ? 'ieri' : ''}</button></div>`;
-  const old = Object.keys(S.days).length >= 3 && (!S.backup || daysBetween(S.backup, today()) >= 7);
+  if (SYNC.state?.err && SYNC.state.err !== 'rete') h += `<div class="alert"><span><b>Sincronizzazione ferma</b>${esc(SERR[SYNC.state.err] || SERR.server)}</span><button class="btn2" data-a="tab" data-v="altro">Apri</button></div>`;
+  const old = !SYNC.state && Object.keys(S.days).length >= 3 && (!S.backup || daysBetween(S.backup, today()) >= 7);
   if (old) h += `<div class="alert"><span>I dati sono solo su questo telefono. Fai una copia.</span><button class="btn2" data-a="export">Copia</button></div>`;
   h += `<h2 class="sect">I tuoi pasti</h2><div class="grid">`;
   for (const m in MEALS) {
@@ -200,20 +201,36 @@ function vDieta() {
   ${S.saved.length && !l.length ? '<p class="dim">Nessun pasto assegnato a questo giorno.</p>' : ''}
   ${o.length ? `<h2>Altri pasti salvati</h2>${o.map((s) => mealCard(s)).join('')}` : ''}</div>`;
 }
+const SERR = { rete: 'Sei senza rete: riprovo da solo appena torna.', chiave: 'La chiave non è valida o è scaduta: creane una nuova e ricollega.', permesso: 'La chiave non ha i permessi giusti: servono Contents e Workflows in scrittura.', archivio: 'Non trovo l’archivio «nutrilens-dati». Crealo al passo 1 e controlla che la chiave possa usarlo.', pubblico: 'L’archivio è pubblico: rendilo privato prima di collegarlo.', formato: 'Questa non sembra una chiave GitHub: inizia con github_pat_.', nopush: 'Qui le notifiche non sono disponibili. Apri l’app dall’icona nella schermata Home.', negato: 'Notifiche non permesse. Attivale in Impostazioni, Notifiche, NutriLens 2.', conflitto: 'Due dispositivi hanno scritto insieme. Riprova.', server: 'GitHub non risponde come previsto. Riprova più tardi.' };
+const REPO_URL = 'https://github.com/new?name=nutrilens-dati&visibility=private&description=Dati%20di%20NutriLens';
+const TOK_URL = 'https://github.com/settings/personal-access-tokens/new?name=NutriLens&description=Dati%20e%20avvisi%20di%20NutriLens&expires_in=366&contents=write&workflows=write';
+function vSync() {
+  const s = SYNC.state;
+  if (window.claude) return '<h2>Salvataggio e dispositivi</h2><p class="dim">Funziona solo dall’app aperta dal tuo indirizzo GitHub, non dentro Claude.</p>';
+  if (!s) return `<h2>Salvataggio e dispositivi</h2><div class="panel stack"><p>I dati ora stanno solo qui. Collegando un archivio privato si salvano fuori dall’app, con una copia al giorno, e restano uguali su tutti i tuoi dispositivi.</p>
+    <a class="btn2" href="${REPO_URL}" target="_blank" rel="noopener">1. Crea l’archivio privato</a><a class="btn2" href="${esc(TOK_URL)}" target="_blank" rel="noopener">2. Crea la chiave</a>
+    <label>3. Incolla la chiave<input id="tok" type="password" autocomplete="off" placeholder="github_pat_…"></label><button class="btn" data-a="sconn" ${ui.sbusy ? 'disabled' : ''}>${ui.sbusy ? 'Collego…' : 'Collega'}</button>${ui.smsg ? `<p class="warn" role="alert">${esc(ui.smsg)}</p>` : ''}</div>`;
+  const at = s.at ? new Date(s.at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  return `<h2>Salvataggio e dispositivi</h2><div class="panel stack"><p id="sst"><b>${s.busy ? 'Sincronizzo…' : s.err ? 'Non sincronizzato' : 'Tutto salvato'}</b><br><small>${s.err ? esc(SERR[s.err] || SERR.server) + ' ' : ''}${at ? 'Ultima volta: ' + at : ''}</small></p>
+    <div class="duo"><button class="btn2" data-a="snow">Sincronizza ora</button><button class="btn2" data-a="scopies">Torna a un giorno</button></div>
+    <h3>Notifiche di scadenza</h3><p class="dim">${s.push ? 'Attive su questo dispositivo: 7, 3 e 1 giorno prima, di mattina.' : 'Un avviso 7, 3 e 1 giorno prima di ogni scadenza.'}</p>
+    ${s.push ? '<div class="duo"><button class="btn2" data-a="ptest">Invia una prova</button><button class="btn2" data-a="poff">Disattiva</button></div>' : `<button class="btn" data-a="pon" ${ui.sbusy ? 'disabled' : ''}>${ui.sbusy ? 'Attivo…' : 'Attiva le notifiche'}</button>`}
+    ${ui.smsg ? `<p class="warn" role="status">${esc(ui.smsg)}</p>` : ''}<button class="btn2" data-a="sdis">Scollega questo dispositivo</button></div>`;
+}
 function vAltro() {
   const w = weekStats(S.days, today()), mx = Math.max(1, ...w.list.map((x) => x.k)), ps = photoScore(S.days);
   const gs = (t, n) => `<div class="card"><h3>${n}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${[['k', 'kcal'], ['p', 'Prot.'], ['c', 'Carb.'], ['f', 'Grassi']].map(([k, l]) => `<label>${l}<input id="g-${t}-${k}" inputmode="numeric" data-c="goal" data-t="${t}" data-k="${k}" value="${S.goals[t][k]}"></label>`).join('')}</div></div>`;
-  return `<div class="stack"><h2>${w.avg === null ? 'Servono giornate complete per una media' : `${R(w.avg)} kcal in media`}</h2><p class="dim">${w.n} giornate complete su 6. Oggi e i giorni senza colazione, pranzo o cena sono in chiaro e non contano.</p>
+  return `<div class="stack">${vSync()}<h2>${w.avg === null ? 'Servono giornate complete per una media' : `${R(w.avg)} kcal in media`}</h2><p class="dim">${w.n} giornate complete su 6. Oggi e i giorni senza colazione, pranzo o cena sono in chiaro e non contano.</p>
   <div class="bars">${w.list.map((x) => `<div class="${x.full ? '' : 'no'}"><span>${R(x.k) || ''}</span><i style="height:${R(x.k / mx * 115)}px"></i><span>${DAYN[wd(x.d)]}</span></div>`).join('')}</div>
   <h2>Quanto ci prende la foto</h2><p>${ps ? `Su <b>${ps.n}</b> ${ps.n === 1 ? 'alimento pesato' : 'alimenti pesati'}, i grammi letti dalla foto sbagliano in media del <b>${R(ps.mae)}%</b> (${ps.bias < 0 ? 'di solito per difetto' : 'di solito per eccesso'}).` : 'Dopo una foto, correggi i grammi con la bilancia e tocca «Pesato»: qui vedrai l’errore reale.'}</p>
   <h2>Obiettivi</h2>${gs('base', 'Base')}${gs('on', 'Giornata ON')}${gs('off', 'Giornata OFF')}
   <h2>Ricerca online</h2><label>Chiave gratuita USDA (facoltativa)<input id="usda" data-c="usda" autocomplete="off" value="${esc(S.usda)}"></label><small>Senza chiave le ricerche USDA sono poche ogni ora. <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">Richiedi la chiave</a></small>
   <h2>Aspetto</h2><div class="chips">${[['light', 'Chiaro'], ['dark', 'Scuro'], ['auto', 'Come il telefono']].map(([k, n]) => `<button data-a="theme" data-v="${k}" aria-pressed="${S.theme === k}">${n}</button>`).join('')}</div>
   <h2>Avviso scadenze</h2><div class="chips">${[1, 3, 7, 14].map((n) => `<button data-a="warn" data-v="${n}" aria-pressed="${S.warn === n}">${n} ${n === 1 ? 'giorno' : 'giorni'}</button>`).join('')}</div>
-  <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
+  <h2>Copia su file</h2><p class="dim">Un file da tenere dove vuoi, comprese le foto dei pasti. ${S.backup ? 'Ultima: ' + fmt(S.backup) + '.' : ''}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 13.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 14.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -234,7 +251,7 @@ const snap = () => JSON.stringify(S);
 const dlg = $('#dlg');
 let stream = null, loop = 0;
 const stopCam = () => { clearTimeout(loop); stream?.getTracks().forEach((t) => t.stop()); stream = null; const v = $('#vid'); if (v) { v.pause(); v.srcObject = null; } };
-function close() { stopCam(); stopRec(); ui.sheet = null; if (dlg.open) dlg.close(); }
+function close() { stopCam(); stopRec(); ui.sheet = null; if (dlg.open) dlg.close(); if (SYNC.state) setTimeout(() => SYNC.settle(HOST), 0); }
 function sheet(s) { stopCam(); ui.sheet = s; draw(); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
 const top = (t) => `<div class="row"><h2>${esc(t)}</h2><button class="x" data-a="close" aria-label="Chiudi">✕</button></div>`;
 const msg = (m) => m ? `<div class="warn" role="alert">${esc(m)}</div>` : '';
@@ -401,6 +418,8 @@ function showDiet(rows, name, s) {
 }
 
 const V = {
+  sdis: () => `${top('Scollegare?')}<p>Questo dispositivo smette di sincronizzarsi e di ricevere avvisi. I dati restano qui e nell’archivio.</p><button class="btn" data-a="sdisgo">Scollega</button><button class="btn2" data-a="close">Annulla</button>`,
+  copies: (s) => `${top('Torna a un giorno')}${msg(s.msg)}<p class="dim">Una copia al giorno. Sceglierne una sostituisce i dati di oggi su tutti i dispositivi.</p>${!s.list && !s.msg ? '<p role="status">Carico…</p>' : ''}${(s.list || []).map((d) => `<button class="item line" data-a="scopy" data-v="${d}"><span>${fmt(d)}</span>${ic('chev')}</button>`).join('')}`,
   nutri: (s) => { const t = nutriText(s); return `${top('Per il nutrizionista')}<div class="chips">${[...(s.meal ? [['meal', MEALS[s.meal]]] : []), ['day', ui.d === today() ? 'Oggi' : dlabel(ui.d)], ['week', 'Ultimi 7 giorni']].map(([k, n]) => `<button data-a="nscope" data-v="${k}" aria-pressed="${s.scope === k}">${esc(n)}</button>`).join('')}</div>
     <textarea id="nt" rows="9" readonly aria-label="Testo per il nutrizionista">${esc(t || 'Ancora niente da scrivere.')}</textarea><div class="duo"><button class="btn" data-a="ncopy" ${t ? '' : 'disabled'}>Copia</button>${navigator.share ? `<button class="btn2" data-a="nshare" ${t ? '' : 'disabled'}>Invia</button>` : ''}</div>`; },
   meal: (s) => { const x = peek(ui.d), l = x.meals[s.meal] || [], t = totals(l), y = peek(addDays(ui.d, -1)).meals[s.meal];
@@ -642,7 +661,14 @@ const A = {
   sstore(v) { const x = S.shop.find((y) => y.id === v), h = dietFood(x.name, x.name, FOODS); sheet({ t: 'food', to: 'pantry', shop: v, f: { name: x.name, ...(h ? cleanN(h.food) : { k: '', p: '', c: '', f: '' }), state: h?.food.state || '', qty: x.g || '', exp: '' } }); },
   theme(v) { S.theme = v; save(); render(); },
   online() { searchOnline(); },
-  close, tab(v) { ui.tab = v; render(); scrollTo(0, 0); }, day(v) { ui.d = addDays(ui.d, +v); render(); }, type(v) { day().type = v; save(); render(); },
+  sconn() { const v = $('#tok').value; guard(async () => { await SYNC.connect(v); await SYNC.run(HOST); }); },
+  snow() { SYNC.run(HOST); }, sdis() { sheet({ t: 'sdis' }); },
+  async sdisgo() { if (SYNC.state.push) await SYNC.pushOff().catch(() => {}); SYNC.disconnect(); close(); ui.smsg = ''; render(); toast('Dispositivo scollegato. I dati restano qui e nell’archivio.'); },
+  pon() { guard(async () => { await SYNC.pushOn(); ui.smsg = 'Fatto. Entro qualche minuto arriva una notifica di prova.'; }); },
+  ptest() { guard(async () => { await SYNC.test(); ui.smsg = 'Prova richiesta: arriva entro qualche minuto.'; }); }, poff() { guard(() => SYNC.pushOff()); },
+  async scopies() { const s = { t: 'copies' }; sheet(s); try { s.list = await SYNC.copies(); } catch (e) { s.msg = SERR[e.code] || SERR.server; } if (ui.sheet === s) draw(); },
+  async scopy(v) { const s = ui.sheet; try { const o = normal(await SYNC.copy(v)); o.theme = S.theme; o.usda = S.usda; o.backup = S.backup; if (ui.sheet === s) sheet({ t: 'imp', o }); } catch (e) { s.msg = SERR[e.code] || SERR.server; draw(); } },
+  close, tab(v) { ui.smsg = ''; ui.tab = v; render(); scrollTo(0, 0); }, day(v) { ui.d = addDays(ui.d, +v); render(); }, type(v) { day().type = v; save(); render(); },
   add(v) { if (ui.tab !== 'oggi') { ui.d = today(); } sheet({ t: 'add', meal: v || mealNow(), q: '' }); },
   async nupaste() {
     if (ui.sheet.t === 'add') A.manual(); const s = ui.sheet; let t = '';
@@ -725,6 +751,20 @@ const A = {
 };
 // Prende i valori dalla tabella quando cambiano nome o stato.
 function dfill(f, st) { const h = f.name && dietFood(f.name, f.name + ' ' + f.state, FOODS); if (!h || st && f.state && h.food.state !== f.state) return; Object.assign(f, cleanN(h.food), { ref: h.food.name }); if (!st) { f.state = h.food.state; f.grp = dietGroup(h.food); } }
+// ---------- sincronizzazione ----------
+const HOST = {
+  local: () => SYNC.strip(S), clean: (o) => SYNC.strip(normal(o)), today, free: () => !ui.sheet,
+  apply(o) {
+    const n = normal(o); n.theme = S.theme; n.usda = S.usda; n.backup = S.backup; n.draft = S.draft;
+    for (const d in S.days) if (S.days[d].photo && n.days[d]) n.days[d].photo = S.days[d].photo;
+    S = n; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { noStore = true; }
+    $('#toast').hidden = true; if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) render();
+  },
+  changed() { const e = SYNC.state?.err || '', diff = e !== ui.serr; ui.serr = e; if ((ui.tab === 'altro' || diff) && !ui.sheet && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) render(); },
+};
+let syncT = 0;
+function syncSoon(ms = 20000) { if (typeof SYNC === 'undefined' || !SYNC.state || window.claude) return; clearTimeout(syncT); syncT = setTimeout(() => SYNC.run(HOST), ms); }
+async function guard(fn) { ui.sbusy = true; ui.smsg = ''; render(); try { await fn(); } catch (e) { ui.smsg = SERR[e.code] || SERR.server; } ui.sbusy = false; render(); }
 function toastAfter(t, u) { save(); close(); render(); toast(t, u); }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b.dataset.v, b); else if (e.target === dlg) close(); });
 document.addEventListener('input', (e) => {
@@ -749,8 +789,13 @@ document.addEventListener('change', async (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (ui.sheet || e.target.dataset.i === 'sn') && e.target.tagName === 'INPUT') { e.preventDefault(); const a = { qty: 'psave', code: 'codego', kname: 'ksave', sn: 'sadd', q: 'online' }[e.target.dataset.i]; a ? A[a]() : e.target.blur(); } });
 dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); else { if (ui.now !== today()) { if (ui.d === ui.now) ui.d = today(); ui.now = today(); render(); } if (ui.sheet?.t === 'scan' && !ui.sheet.err) openScan(ui.sheet.to, ui.sheet.meal); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCam(); if (syncT) syncSoon(0); } else { syncSoon(300); if (ui.now !== today()) { if (ui.d === ui.now) ui.d = today(); ui.now = today(); render(); } if (ui.sheet?.t === 'scan' && !ui.sheet.err) openScan(ui.sheet.to, ui.sheet.meal); } });
 render();
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.claude) {
+  if (new URLSearchParams(location.search).get('v') === 'dispensa') { ui.tab = 'dispensa'; render(); }
+  if (SYNC.state) { SYNC.settle(HOST); SYNC.run(HOST); SYNC.pushCheck(); }
+  addEventListener('online', () => syncSoon(500)); setInterval(() => { if (!document.hidden) SYNC.run(HOST); }, 120000);
+}
 }
