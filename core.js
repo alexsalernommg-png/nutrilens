@@ -25,6 +25,7 @@ function lookup(name, state, foods) {
   // "prosciutto crudo/cotto" sono alimenti diversi, non stati di cottura
   const full = plain(name);
   if (/prosciutto/.test(full)) return { food: foods.find((f) => f.name === (/cotto/.test(full) ? 'Prosciutto cotto' : 'Prosciutto crudo')), partial: n > 1 };
+  if (!head && /\b(parmigiano|grana)\b/.test(full)) return { food: foods.find((f) => f.name === 'Parmigiano Reggiano'), partial: false }; // non la parmigiana
   for (const f of foods) for (const al of f.al || [f.name]) {
     const a = toks(al);
     if (!a.length || !a.every((x) => w.includes(x))) continue;

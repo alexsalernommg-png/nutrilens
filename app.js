@@ -25,7 +25,7 @@ const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 // ---------- dati ----------
 const G0 = { k: 2200, p: 140, c: 260, f: 66 };
-const fresh = () => ({ v: 1, goals: { base: { ...G0 }, on: { ...G0 }, off: { ...G0 } }, days: {}, pantry: [], mine: [], saved: [], diet: { name: '', items: [], plan: [] }, draft: null, backup: null, warn: 7, theme: 'light', shop: [], usda: '' });
+const fresh = () => ({ v: 1, goals: { base: { ...G0 }, on: { ...G0 }, off: { ...G0 } }, days: {}, pantry: [], mine: [], saved: [], diet: { name: '', items: [], plan: [] }, draft: null, backup: null, warn: 7, theme: 'light', shop: [], usda: '', plate: 0 });
 const cleanN = (o) => ({ k: num(o.k), p: num(o.p), c: num(o.c), f: num(o.f) });
 const isDay = (d) => /^\d{4}-\d\d-\d\d$/.test(d) && iso(fromIso(d)) === d;
 const entry = (e) => ({ id: String(e.id || uid()), n: String(e.n || 'Alimento').slice(0, 80), g: num(e.g), ...cleanN(e), est: !!e.est, state: e.state === 'crudo' ? 'crudo' : e.state === 'cotto' ? 'cotto' : '', ...(e.pid ? { pid: String(e.pid), used: num(e.used) } : {}), ...(e.gp ? { gp: num(e.gp) } : {}) });
@@ -47,9 +47,10 @@ function normal(o) {
   s.mine = (o.mine || []).map(food);
   s.saved = (o.saved || []).map((m) => ({ id: String(m.id || uid()), name: String(m.name || 'Pasto').slice(0, 60), meal: MEALS[m.meal] ? m.meal : 'pranzo', days: (m.days || []).filter((d) => d >= 0 && d < 7), items: (m.items || []).map(entry) }));
   s.diet = { name: String(o.diet?.name || '').slice(0, 80), items: (o.diet?.items || []).slice(0, 400).filter((f) => !ALCOHOL.test(plain(f.name || ''))).map(ditem), plan: planDays(o.diet?.plan) };
-  if (o.draft?.list) s.draft = { d: isDay(o.draft.d) ? o.draft.d : today(), meal: MEALS[o.draft.meal] ? o.draft.meal : 'pranzo', oil: o.draft.oil == null ? null : num(o.draft.oil), list: o.draft.list.map((f) => ({ name: String(f.name || '').slice(0, 60), state: f.state === 'crudo' ? 'crudo' : 'cotto', g: num(f.g), gp: num(f.gp), unsure: !!f.unsure, weighed: !!f.weighed, k100: String(f.k100 || '').slice(0, 8) })) };
+  if (o.draft?.list) s.draft = { d: isDay(o.draft.d) ? o.draft.d : today(), meal: MEALS[o.draft.meal] ? o.draft.meal : 'pranzo', oil: o.draft.oil == null ? null : num(o.draft.oil), list: o.draft.list.map((f) => ({ name: String(f.name || '').slice(0, 60), state: f.state === 'crudo' ? 'crudo' : 'cotto', g: num(f.g), gp: num(f.gp), unsure: !!f.unsure, weighed: !!f.weighed, k100: String(f.k100 || '').slice(0, 8), raw: num(f.raw), ...(f.sg != null ? { sg: num(f.sg) } : {}), ref: FOODS.some((x) => x.name === f.ref) ? f.ref : '' })) };
   s.theme = ['light', 'dark', 'auto'].includes(o.theme) ? o.theme : 'light';
   s.shop = (Array.isArray(o.shop) ? o.shop : []).slice(0, 300).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Articolo').slice(0, 70), g: num(x.g), done: !!x.done, auto: !!x.auto }));
+  s.plate = [0, 21, 24, 27, 30].includes(+o.plate) ? +o.plate : 0;
   s.usda = /^[A-Za-z0-9]{20,60}$/.test(o.usda) ? o.usda : '';
   s.backup = isDay(o.backup) ? o.backup : null;
   s.warn = [1, 3, 7, 14].includes(+o.warn) ? +o.warn : 7;
@@ -203,7 +204,7 @@ function vAltro() {
   <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 8.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 9.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -285,18 +286,42 @@ function pout(s) {
   ${p ? `<small>${g > have ? `In dispensa ne risultano solo ${have} g.` : `In dispensa ne resteranno ${r1(have - g)} g.`}</small>` : ''}
   ${g && (g < 3 || g > 900) ? '<div class="warn">Quantità insolita: controlla se intendevi pezzi o grammi.</div>' : ''}`;
 }
-const HOW = `Elenca gli alimenti visibili nella foto di questo piatto.
-Una riga per alimento, senza altro testo, in questo formato:
-nome | cotto o crudo | grammi | sicuro o incerto
-Usa nomi italiani semplici. Per i piatti composti noti, come lasagne o ravioli al ragù, usa il nome del piatto; negli altri casi separa gli ingredienti.
-Stima i grammi della sola parte commestibile, usando posate e piatto come scala.
-Non contare due volte lo stesso alimento.
-Se non sei certo di cosa sia, scrivi "incerto".
-Non calcolare le calorie.`;
-const dfood = (f) => { const h = lookup(f.name, f.state, FOODS); return h ? { ...h.food, partial: h.partial } : num(f.k100) ? { name: '', k: num(f.k100), p: 0, c: 0, f: 0, own: true } : null; };
-const dents = () => S.draft.list.filter((f) => f.g && dfood(f)).map((f) => ({ ...cleanN(dfood(f)), g: f.g, est: !f.weighed })).concat(S.draft.oil ? [{ k: 884, p: 0, c: 0, f: 100, g: S.draft.oil, est: true }] : []);
+const MAKE = `Crea un comando chiamato "Foto pasto" che riceve un testo come input e poi:
+1. scatta una foto con la fotocamera posteriore
+2. la ridimensiona a 1024 pixel di larghezza
+3. usa l'azione "Usa modello", con il modello cloud, dandole come richiesta l'input del comando rapido seguito dall'immagine ridimensionata
+4. copia la risposta negli appunti`;
+const askText = () => PLATE.ask(MEALS[ui.pm || mealNow()].toLowerCase(), S.plate);
+const shortcut = () => `shortcuts://run-shortcut?name=Foto%20pasto&input=text&text=${encodeURIComponent(askText())}`;
+const dfood = (f) => { const h = f.ref ? { food: FOODS.find((x) => x.name === f.ref) } : lookup(f.name, f.state, FOODS); return h?.food ? { ...h.food, partial: h.partial } : num(f.k100) ? { name: '', k: num(f.k100), p: 0, c: 0, f: 0, own: true } : null; };
+// Voci di diario di un alimento della foto: intero, oppure base a crudo più condimento.
+function dparts(f) {
+  const l = PLATE.split(f, FOODS);
+  if (l) return l.map((x) => { const p = matchStock(x.n, x.state); return { ...cleanN(p || x.food), n: p ? p.name : x.n, g: x.g, state: x.state, est: x.est, pid: p?.id, gp: 0 }; });
+  const h = dfood(f); if (!h || !f.g) return [];
+  const st = h.state || f.state, p = h.partial ? null : matchStock(f.name, st);
+  return [{ ...cleanN(p || h), n: f.name, g: f.g, state: st, est: !f.weighed, pid: p?.id, gp: f.gp }];
+}
+const dents = () => S.draft.list.flatMap(dparts).concat(S.draft.oil ? [{ k: 884, p: 0, c: 0, f: 100, g: S.draft.oil, est: true }] : []);
+// Quanta pasta pesi di solito, a crudo: dall'ultima volta che l'hai scritta.
+function usualRaw(name) {
+  const head = dish(name).head;
+  for (const d of Object.keys(S.days).sort().reverse().slice(0, 60)) for (const m of Object.values(S.days[d].meals)) for (const e of m) {
+    if (e.k < 300 || e.g < 30 || e.g > 250) continue;
+    if (head === 'past' ? dish(e.n).head === 'past' && lookup(e.n, 'crudo', FOODS)?.food.name.startsWith('Pasta') : /^riso\b/.test(plain(e.n))) return R(e.g);
+  }
+  return 0;
+}
+function dportion(f, i) {
+  const p = f.weighed ? null : PLATE.primo(f.name, FOODS); if (!p) return '';
+  const u = usualRaw(f.name), l = [...new Set([u, 60, 80, 100, 120].filter(Boolean))].slice(0, 5), sg = f.sg ?? p.usual;
+  return `<h3>Quanto pesava a crudo?</h3><div class="chips">${l.map((g) => `<button data-a="draw0" data-n="${i}" data-v="${g}" aria-pressed="${f.raw === g}">${g === u ? `Come al solito, ${g} g` : g + ' g'}</button>`).join('')}<button data-a="draw0" data-n="${i}" data-v="0" aria-pressed="${!f.raw}">Non so</button></div>
+  ${f.raw ? `<div class="duo"><label>A crudo, g<input id="dr${i}" inputmode="decimal" data-i="dr" data-n="${i}" value="${f.raw}"></label>${p.sauce ? `<label>${esc(p.sauce.name)}, g<input id="ds${i}" inputmode="decimal" data-i="ds" data-n="${i}" value="${sg}"></label>` : ''}</div>${p.missing ? `<small class="exp">Condimento non contato: ${esc(p.missing)}. Aggiungilo come alimento.</small>` : ''}` : ''}`;
+}
 const dtot = () => { const t = totals(dents()); return `<b style="font-size:30px">${R(t.k)} kcal</b><br><small>${range(t)}<br>${macro(t)}</small>`; };
-const dinfo = (f) => { const h = dfood(f); return !h ? 'Non è in tabella: scrivi le kcal per 100 g o cambia nome.' : h.own ? 'Solo calorie: macro non disponibili.' : `${R(h.k * f.g / 100)} kcal con i valori di: ${h.name}${h.partial ? '. Controlla che corrisponda.' : ''}`; };
+const dinfo = (f) => { const l = f.raw && PLATE.primo(f.name, FOODS) ? dparts(f) : null; if (l) return l.map((x) => `${x.n} ${r1(x.g)} g${x.pid ? ' (dispensa)' : ''}, ${R(x.k * x.g / 100)} kcal`).join(' + '); const h = dfood(f); return !h ? 'Non è in tabella: scrivi le kcal per 100 g o cambia nome.' : h.own ? 'Solo calorie: macro non disponibili.' : `${R(h.k * f.g / 100)} kcal con i valori di: ${h.name}`; };
+const dalt = (f, i) => { const h = f.raw ? null : dfood(f); if (!h?.partial) return ''; const l = PLATE.near(f.name, h.name, FOODS); return `<p class="warn">Uso i valori di <b>${esc(h.name)}</b>. È giusto?</p><div class="chips"><button data-a="dref" data-n="${i}" data-v="${esc(h.name)}">Sì</button>${l.map((n) => `<button data-a="dref" data-n="${i}" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`; };
+const dfrom = (f) => { const h = !f.raw && dfood(f); return h && h.por && !f.weighed && f.gp && (f.g < h.por * .7 || f.g > h.por * 1.6) ? `<small>Porzione abituale: ${h.por} g. <button data-a="dpor" data-n="${S.draft.list.indexOf(f)}" data-v="${h.por}" style="text-decoration:underline">Usa questa</button></small>` : ''; };
 
 // ---------- dieta ----------
 const dsrc = (s) => s.src === 'imp' ? ui.imp.items : S.diet.items;
@@ -402,19 +427,20 @@ const V = {
     ${s.emsg ? `<p class="warn" role="status">${esc(s.emsg)}</p>` : ''}${s.alts?.length ? `<div class="chips">${s.alts.map((d) => `<button data-a="expalt" data-v="${d}">${fmt(d)}</button>`).join('')}</div>` : ''}
     <label>Oppure scrivila<input id="ex" data-i="extext" value="${esc(s.ext || '')}" placeholder="dodici marzo 2027" autocomplete="off"></label><div class="chips">${[[3, '3 giorni'], [7, '1 settimana'], [30, '1 mese'], [180, '6 mesi']].map(([n, t]) => `<button data-a="exq" data-v="${n}">Tra ${t}</button>`).join('')}</div><div id="exo">${exout(s)}</div></div>` : ''}
     <button class="btn" data-a="fsave">${s.to === 'pantry' ? (s.old ? 'Salva' : 'Metti in dispensa') : 'Continua'}</button>${s.old ? '<button class="btn2" data-a="pdel">Elimina dalla dispensa</button>' : ''}`,
-  photo: (s) => `${top('Pasto da foto')}${msg(s.msg)}<a class="btn" href="shortcuts://run-shortcut?name=Foto%20pasto">${ic('cam')}Scatta con «Foto pasto»</a>
-    <button class="btn2" data-a="paste">Incolla il risultato</button><label>Risultato del Comando Rapido<textarea id="raw" rows="5" data-i="raw" placeholder="lasagne al forno | cotto | 280 | sicuro">${esc(s.raw || '')}</textarea></label>
+  photo: (s) => `${top('Pasto da foto')}${msg(s.msg)}<a class="btn" href="${esc(shortcut())}">${ic('cam')}Scatta con «Foto pasto»</a>
+    <h3>Quanto è largo il piatto?</h3><div class="chips">${[0, 21, 24, 27, 30].map((n) => `<button data-a="plate" data-v="${n}" aria-pressed="${S.plate === n}">${n ? n + ' cm' : 'Non so'}</button>`).join('')}</div><button class="btn2" data-a="paste">Incolla il risultato</button><label>Risultato del Comando Rapido<textarea id="raw" rows="5" data-i="raw" placeholder="lasagne al forno | cotto | 280 | sicuro">${esc(s.raw || '')}</textarea></label>
     <button class="btn2" data-a="read">Leggi gli alimenti</button><button class="btn2" data-a="howto">Non ho ancora il comando</button>`,
-  review: (s) => `${top('Controlla il piatto')}${msg(s.msg)}${mealSel(S.draft.meal)}
+  review: (s) => `${top('Controlla il piatto')}${msg(s.msg)}${mealSel(S.draft.meal)}${(() => { const l = peek(S.draft.d).meals[S.draft.meal] || []; return l.length ? `<p class="warn">In ${MEALS[S.draft.meal].toLowerCase()} ci sono già ${l.length} ${l.length === 1 ? 'voce' : 'voci'}, ${R(totals(l).k)} kcal. Se è lo stesso piatto, non aggiungerlo di nuovo.</p>` : ''; })()}
     ${S.draft.list.map((f, i) => `<div class="card"><div class="row"><input id="dn${i}" aria-label="Alimento ${i + 1}" data-i="dn" data-n="${i}" value="${esc(f.name)}"><button class="plus" data-a="drm" data-v="${i}" aria-label="Togli ${esc(f.name)}">✕</button></div>
-      ${f.unsure ? '<small class="exp">Alimento incerto: controlla il nome.</small>' : ''}<div class="row"><input id="dg${i}" aria-label="Grammi" inputmode="decimal" data-i="dg" data-n="${i}" value="${f.g}" style="flex:0 0 92px;font-weight:700"><span>g</span><div class="chips"><button data-a="dst" data-v="${i}">${f.state}</button><button data-a="dwe" data-v="${i}" aria-pressed="${f.weighed}">Pesato</button></div></div>
-      <small id="di${i}">${esc(dinfo(f))}</small>${!dfood(f) || dfood(f).own ? `<label>kcal per 100 g<input id="dk${i}" inputmode="decimal" data-i="dk" data-n="${i}" value="${esc(f.k100)}"></label>` : ''}</div>`).join('')}
+      ${f.unsure ? '<small class="exp">Alimento incerto: controlla il nome.</small>' : ''}${f.raw && PLATE.primo(f.name, FOODS) ? '' : `<div class="row"><input id="dg${i}" aria-label="Grammi" inputmode="decimal" data-i="dg" data-n="${i}" value="${f.g}" style="flex:0 0 92px;font-weight:700"><span>g</span><div class="chips"><button data-a="dst" data-v="${i}">${f.state}</button><button data-a="dwe" data-v="${i}" aria-pressed="${f.weighed}">Pesato</button></div></div>`}
+      <small id="di${i}">${esc(dinfo(f))}</small>${dfrom(f)}${dalt(f, i)}${dportion(f, i)}${!dfood(f) || dfood(f).own ? `<label>kcal per 100 g<input id="dk${i}" inputmode="decimal" data-i="dk" data-n="${i}" value="${esc(f.k100)}"></label>` : ''}</div>`).join('')}
     <div class="duo"><button class="btn2" data-a="photo">Altra foto</button><button class="btn2" data-a="dadd">Aggiungi alimento</button></div>
     <h3>Olio e condimenti non visibili?</h3><div class="chips">${[0, 5, 10, 20].map((n) => `<button data-a="oil" data-v="${n}" aria-pressed="${S.draft.oil === n}">${n ? n + ' g' : 'Niente'}</button>`).join('')}</div>
     <div id="dt">${dtot()}</div><button class="btn" data-a="dsave">Aggiungi al diario</button><button class="btn2" data-a="ddrop">Scarta la foto</button>`,
   keep: (s) => `${top(s.id ? 'Modifica pasto salvato' : 'Salva nella dieta')}${msg(s.msg)}<label>Nome<input id="kn" data-i="kname" value="${esc(s.name)}"></label><h3>In quali giorni?</h3><div class="chips">${DAYN.map((n, i) => `<button data-a="kday" data-v="${i}" aria-pressed="${s.days.includes(i)}">${n}</button>`).join('')}</div><button class="btn" data-a="ksave">Salva</button>${s.id ? '<button class="btn2" data-a="kdel">Elimina pasto salvato</button>' : ''}`,
   alt: (s) => { const b = S.saved.find((x) => x.id === s.id), k = totals(b.items).k; const l = S.saved.filter((x) => x.id !== b.id).map((x) => ({ x, d: totals(x.items).k - k })).filter((o) => Math.abs(o.d) <= k * .15).sort((a, c) => Math.abs(a.d) - Math.abs(c.d)); return `${top('Al posto di ' + b.name)}<p class="dim">Pasti salvati entro il 15% di ${R(k)} kcal.</p>${l.map((o) => mealCard(o.x)).join('') || '<p>Nessuna alternativa simile: salva altri pasti che ti piacciono dal diario.</p>'}`; },
-  how: () => `${top('Comando «Foto pasto»')}<p>In Comandi Rapidi tocca + e aggiungi, in ordine:</p><ol style="margin:0;padding-left:22px"><li>Scatta foto</li><li>Ridimensiona immagine: larghezza 1024</li><li>Usa modello: scegli Cloud, incolla il testo qui sotto e in fondo inserisci l’immagine ridimensionata</li><li>Copia negli appunti: la risposta del modello</li></ol><p>Chiamalo esattamente <b>Foto pasto</b>.</p><textarea id="ht" rows="8" readonly>${esc(HOW)}</textarea><button class="btn" data-a="hcopy">Copia il testo</button>`,
+how: () => `${top('Comando «Foto pasto»')}<p><b>Se ce l’hai già:</b> aprilo in Comandi Rapidi, cancella il testo dentro «Usa il modello» lasciando «Immagine ridimensionata», e davanti inserisci la variabile <b>Input comando rapido</b>. Da lì in poi le istruzioni le manda l’app, sempre aggiornate.</p>
+    <p><b>Se non ce l’hai:</b> in Comandi Rapidi tocca + e incolla questa descrizione.</p><textarea id="ht" rows="8" readonly>${esc(MAKE)}</textarea><button class="btn" data-a="hcopy">Copia la descrizione</button>`,
   imp: (s) => `${top('Ripristinare la copia?')}<p>Contiene ${Object.keys(s.o.days).length} giorni e ${s.o.pantry.length} prodotti. Sostituisce i dati attuali (${Object.keys(S.days).length} giorni, ${S.pantry.length} prodotti).</p><button class="btn" data-a="impgo">Ripristina</button><button class="btn2" data-a="close">Lascia tutto com’è</button>`
 };
 function exout(s) { return s.f.exp ? `<p>Scade il <b>${fmt(s.f.exp)}</b>${s.f.exp < today() ? ' <span class="exp">(già passata: controlla)</span>' : ''}</p>` : s.ext ? '<small class="exp">Data non capita. Prova «12 marzo 2027» o «03/2027».</small>' : '<small>Puoi anche lasciarla vuota.</small>'; }
@@ -616,6 +642,8 @@ const A = {
     if (s.old) Object.assign(s.old, base, { id: s.old.id, qty: num(f.qty) }); else S.pantry.push({ ...base, id: uid(), qty: num(f.qty) });
     ui.tab = s.shop ? 'spesa' : 'dispensa'; toastAfter(s.old ? 'Prodotto aggiornato.' : `${f.name}: in dispensa.`, u);
   },
+  plate(v) { S.plate = +v; save(); redraw(); },
+  draw0(v, b) { const f = S.draft.list[b.dataset.n]; f.raw = +v; save(); redraw(); }, dref(v, b) { S.draft.list[b.dataset.n].ref = v; save(); redraw(); }, dpor(v, b) { S.draft.list[b.dataset.n].g = +v; save(); redraw(); },
   photo() { if (ui.sheet?.t === 'add') ui.pm = ui.sheet.meal; sheet({ t: 'photo', raw: '' }); },
   async paste() { const s = ui.sheet; try { s.raw = await navigator.clipboard.readText(); A.read(); } catch { $('#raw').focus(); toast('Tieni premuto nel riquadro e scegli Incolla.'); } },
   read() {
@@ -628,14 +656,14 @@ const A = {
   dsave() {
     const s = ui.sheet, D = S.draft; const no = (m) => { s.msg = m; draw(); dlg.scrollTop = 0; };
     if (!D.list.length) return no('Aggiungi almeno un alimento.');
-    const bad = D.list.find((f) => !f.name.trim() || !f.g || !dfood(f)); if (bad) return no(`Completa nome, grammi e calorie di: ${bad.name || 'alimento senza nome'}.`);
+    const bad = D.list.find((f) => !f.name.trim() || !dparts(f).length); if (bad) return no(`Completa nome, grammi e calorie di: ${bad.name || 'alimento senza nome'}.`);
     if (D.oil === null) return no('Rispondi su olio e condimenti, anche con «Niente».');
     const u = snap(), l = ((S.days[D.d] ||= { type: 'base', meals: {} }).meals[D.meal] ||= []); let n = 0;
-    for (const f of D.list) { const h = dfood(f), p = matchStock(f.name, h.state || f.state), e = entry({ ...cleanN(p || h), id: uid(), n: f.name, state: h.state || f.state, g: f.g, est: !f.weighed, gp: f.gp, pid: p?.id }); if (p) { take(e); n++; } l.push(e); }
+    for (const x of D.list.flatMap(dparts)) { const e = entry({ ...x, id: uid() }); if (e.pid) { take(e); n++; } l.push(e); }
     if (D.oil) l.push(entry({ n: 'Olio e condimenti', g: D.oil, k: 884, f: 100, est: true }));
     ui.d = D.d; ui.tab = 'oggi'; S.draft = null; toastAfter(`Pasto aggiunto.${n ? ` Scorte scalate: ${n}.` : ''}`, u);
   },
-  howto() { sheet({ t: 'how' }); }, async hcopy() { try { await navigator.clipboard.writeText(HOW); toast('Testo copiato.'); } catch { $('#ht').select(); toast('Copia il testo selezionato.'); } },
+  howto() { sheet({ t: 'how' }); }, async hcopy() { try { await navigator.clipboard.writeText(MAKE); toast('Descrizione copiata.'); } catch { $('#ht').select(); toast('Copia il testo selezionato.'); } },
   dday(v) { ui.dietDay = +v; render(); }, keep(v) { sheet({ t: 'keep', meal: v, name: peek(ui.d).meals[v].map((e) => e.n).slice(0, 2).join(' e ').slice(0, 60), days: [wd(ui.d)] }); },
   sedit(v) { const m = S.saved.find((x) => x.id === v); sheet({ t: 'keep', id: v, name: m.name, days: [...m.days] }); }, kday(v) { const s = ui.sheet; v = +v; s.days = s.days.includes(v) ? s.days.filter((x) => x !== v) : [...s.days, v]; draw(); },
   ksave() { const s = ui.sheet, u = snap(); if (!s.name.trim()) { s.msg = 'Scrivi un nome.'; return draw(); } if (s.id) Object.assign(S.saved.find((x) => x.id === s.id), { name: s.name.trim(), days: s.days }); else S.saved.push({ id: uid(), name: s.name.trim(), meal: s.meal, days: s.days, items: peek(ui.d).meals[s.meal].map((e) => { const { pid, used, gp, ...r } = e; return r; }) }); toastAfter('Salvato nella dieta.', u); },
@@ -652,7 +680,7 @@ document.addEventListener('input', (e) => {
   const k = e.target.dataset.i, v = e.target.value, s = ui.sheet; if (!k || !s) return; const n = +e.target.dataset.n;
   if (k === 'q') { s.q = v; $('#res').innerHTML = rlist(); } else if (k === 'qty') { s.qty = v; $('#out').innerHTML = pout(s); } else if (k === 'code') s.code = v; else if (k === 'raw') s.raw = v; else if (k === 'lt') s.lt = v; else if (k === 'ig') s.f.g = v; else if (k === 'pg') { const [j, i] = e.target.dataset.n.split('.'); s.sel[j][i] = v; $('#ct').innerHTML = ptot(s); } else if (k === 'cg') { s.sel[n] = v; $('#ct').innerHTML = ctot(s); } else if (k === 'kname') s.name = v;
   else if (k === 'extext') { s.ext = v; s.f.exp = parseDate(v, today()) || ''; $('#exo').innerHTML = exout(s); } else if (k === 'fqty') s.f.qty = v; else if (k === 'name' || 'kpcf'.includes(k)) s.f[k] = v;
-  else if (k[0] === 'd') { const f = S.draft.list[n]; if (k === 'dn') { f.name = v; f.unsure = false; } else if (k === 'dg') f.g = num(v); else f.k100 = v; $('#di' + n).textContent = dinfo(f); $('#dt').innerHTML = dtot(); save(); }
+  else if (k[0] === 'd') { const f = S.draft.list[n]; if (k === 'dn') { f.name = v; f.unsure = false; f.ref = ''; } else if (k === 'dr') f.raw = num(v); else if (k === 'ds') f.sg = num(v); else if (k === 'dg') f.g = num(v); else f.k100 = v; $('#di' + n).textContent = dinfo(f); $('#dt').innerHTML = dtot(); save(); }
 });
 document.addEventListener('change', async (e) => {
   const t = e.target, c = t.dataset.c;

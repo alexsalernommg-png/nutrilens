@@ -58,7 +58,7 @@ Capretto al forno|capretto|180|26|0|8|cotto|150|
 Cima alla genovese|cima genovese;cima|215|17|5|14|cotto|120|
 Polpette|polpette;polpetta|220|16|9|13|cotto|140|30
 Polpettone|polpettone|200|15|9|11.5|cotto|150|
-Hamburger|hamburger|240|25|0.5|15|cotto|120|
+Hamburger|hamburger;hamburger manzo|240|25|0.5|15|cotto|120|
 Salsiccia|salsiccia;salsicce|305|17|1|26|cotto|100|80
 Cotechino|cotechino|310|17|0.5|27|cotto|90|30
 Zampone|zampone|315|18|0.5|27|cotto|90|
@@ -264,6 +264,60 @@ Asparagi|asparagi|25|2.8|3|0.2||180|
 Cavolo|cavolo;verza;cavolo nero;cime rapa|28|2.4|3.5|0.3||180|
 Cicoria e catalogna|cicoria;catalogna;indivia;scarola|20|1.6|2|0.3||150|
 Mais in scatola|mais|85|2.8|16|1.2||60|
+Pasta alla carbonara|pasta carbonara;carbonara|220|9|25|9.5|cotto|300|
+Pasta all'amatriciana|pasta amatriciana;amatriciana;pasta matriciana|180|6.5|25|6|cotto|300|
+Pasta cacio e pepe|pasta cacio pepe;cacio pepe|225|8.5|28|9|cotto|280|
+Pasta aglio e olio|pasta aglio olio;pasta aglio|210|5|29|8.5|cotto|250|
+Pasta all'arrabbiata|pasta arrabbiata|140|4.6|25|2.7|cotto|280|
+Pasta al tonno|pasta tonno|165|9|23|4|cotto|280|
+Pasta ai frutti di mare|pasta vongole;pasta cozze;pasta gamberi;pasta frutti mare;pasta scoglio|150|7.5|23|3|cotto|300|
+Pasta panna e prosciutto|pasta panna;pasta boscaiola|220|7|24|10.5|cotto|280|
+Pasta al salmone|pasta salmone|195|8|23|8|cotto|280|
+Pasta alla norma|pasta norma;pasta melanzane|160|5|22|5.5|cotto|300|
+Pasta ai formaggi|pasta formaggi;pasta gorgonzola|235|9.5|25|10.5|cotto|280|
+Pasta alle verdure|pasta verdure;pasta zucchine;pasta broccoli;pasta cime rapa;pasta funghi;pasta zucca|140|4.8|23|3|cotto|280|
+Pasta in bianco|pasta bianco;pasta burro;pasta olio;pasta parmigiano|185|5.8|29|5|cotto|220|
+Pasta al forno|pasta forno|190|9|20|8.5|cotto|300|
+Insalata di pasta|insalata pasta;pasta fredda|175|6|23|6.5|cotto|280|
+Pasta e fagioli|pasta fagioli|110|5|17|2.5|cotto|350|
+Pasta e ceci|pasta ceci|120|5|18|3|cotto|350|
+Pasta e lenticchie|pasta lenticchie|115|5.5|18|2|cotto|350|
+Gnocchi al pomodoro|gnocchi pomodoro;gnocchi sorrentina|135|3.6|26|2|cotto|260|
+Gnocchi al ragù|gnocchi ragu|155|6|24|4|cotto|260|
+Gnocchi ai formaggi|gnocchi formaggi;gnocchi gorgonzola|210|6.5|25|9.5|cotto|250|
+Risotto ai funghi|risotto funghi|145|3.5|23|4.3|cotto|300|
+Risotto alla milanese|risotto milanese;risotto zafferano|160|4|24|5.5|cotto|300|
+Risotto ai frutti di mare|risotto frutti mare;risotto pescatora;risotto gamberi|135|6.5|21|2.8|cotto|300|
+Insalata di riso|insalata riso;riso freddo|165|5|23|6|cotto|250|
+Riso alla cantonese|riso cantonese|170|6|24|5.5|cotto|250|
+Sushi|sushi;nigiri;uramaki;hosomaki;maki|155|6|27|2.5||240|
+Cotoletta impanata|cotoletta;cotoletta pollo;cotoletta tacchino;pollo impanato;milanese|260|19|13|14.5|cotto|150|
+Scaloppine|scaloppine;scaloppina|165|22|4|7|cotto|130|
+Spezzatino|spezzatino;stufato;brasato|140|15|4|7|cotto|220|
+Roast beef|roast beef;roastbeef|150|26|0|5|cotto|120|
+Polpette al sugo|polpette pomodoro;polpette sugo|170|12|8|10|cotto|200|
+Pollo al curry|pollo curry|150|15|5|7.5|cotto|250|
+Caprese|caprese;pomodoro mozzarella|175|10|2.5|13.5||250|
+Caesar salad|caesar salad;insalata caesar;insalata pollo|165|10|6|11||300|
+Caponata|caponata|110|1.5|9|7.5|cotto|180|
+Peperonata|peperonata|75|1.2|6|5|cotto|180|
+Panino imbottito|panino;tramezzino|265|13|33|9||180|
+Toast farcito|toast|290|14|28|13||130|
+Kebab|kebab|215|13|20|9||350|
+Zuppa o vellutata di verdure|zuppa;vellutata;passato verdure|50|1.8|8|1.3|cotto|300|
+Zuppa di legumi|zuppa legumi;zuppa lenticchie;zuppa fagioli;zuppa ceci|85|5|12|1.8|cotto|300|
+Pancake|pancake;pancakes|225|6.5|32|8||120|
+Cornetto|cornetto;brioche;croissant|400|7|46|21||60|60
+Riso basmati cotto|riso basmati;riso bianco|130|2.8|28|0.3|cotto|200|
+Riso integrale cotto|riso integrale;riso venere|125|2.8|26|1|cotto|200|
+Pasta integrale cotta|pasta integrale|145|5.5|27|1.1|cotto|200|
+Orzo cotto|orzo|125|3.5|26|0.6|cotto|180|
+Grano saraceno cotto|grano saraceno|105|3.8|20|1|cotto|180|
+Merluzzo cotto|merluzzo;nasello;platessa|105|23|0|0.9|cotto|160|
+Pesce spada cotto|pesce spada|165|24|0|7.5|cotto|140|
+Calamari o seppie cotti|calamari;seppie;seppia|100|18|1.5|2|cotto|150|
+Sgombro cotto|sgombro|235|23|0|16|cotto|120|
+Coniglio cotto|coniglio|175|28|0|7|cotto|140|
 `.trim().split('\n').map((l, i) => {
   const a = l.split('|');
   return { id: 't' + i, name: a[0], al: a[1].split(';'), k: +a[2], p: +a[3], c: +a[4], f: +a[5], state: a[6], por: +a[7], pz: +a[8] || 0 };
