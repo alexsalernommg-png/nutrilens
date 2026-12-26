@@ -213,7 +213,7 @@ function vAltro() {
   <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 12.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 13.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -269,10 +269,10 @@ const rlist = () => {
   else if (o.busy) h += '<p class="dim" role="status">Sto cercando…</p>';
   else {
     if (o.list.length) h += `<div><h3>Dalla rete</h3>${o.list.map((x, i) => row(x, n + i)).join('')}<small>Dati da confrontare con l’etichetta.</small></div>`;
-    else h += `<p class="warn" role="status">${o.down.length === 2 ? 'Qui non riesco a collegarmi alle banche dati. Apri una fonte, poi usa «Inserisci a mano».' : 'Nessun risultato. Prova con meno parole.'}</p>`;
+    else h += `<p class="warn" role="status">${o.down.length === 2 ? 'Qui non riesco a collegarmi alle banche dati. Apri una fonte, copia i valori e incollali qui.' : 'Nessun risultato. Prova con meno parole.'}</p>`;
     if (o.list.length && o.down.length) h += `<small>${esc(o.down.join(' e '))} non ha risposto.</small>`;
   }
-  return h + `<div><small>Apri una fonte</small><div class="duo">${ONLINE.links(q).map(([t, u]) => `<a class="btn2" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join('')}</div></div></div>`;
+  return h + `<div><small>Apri una fonte</small><div class="duo">${ONLINE.links(q).map(([t, u]) => `<a class="btn2" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join('')}</div></div><small>Copia i valori dalla pagina, torna qui e tocca:</small><button class="btn2" data-a="nupaste">${ic('copy')}Incolla i valori trovati</button></div>`;
 };
 let lastOnline = 0;
 async function searchOnline() {
@@ -322,7 +322,7 @@ async function makeShot(s) {
   try { s.shot = await buildShot(s.files, shotNote(s.files.length)); } catch { s.shot = null; s.files = null; s.msg = 'Non riesco ad aprire questa foto. Prova con un’altra.'; }
   s.busy = false; if (ui.sheet === s) redraw();
 }
-const dfood = (f) => { const h = f.ref ? { food: FOODS.find((x) => x.name === f.ref) } : lookup(f.name, f.state, FOODS); return h?.food ? { ...h.food, partial: h.partial } : num(f.k100) ? { name: '', k: num(f.k100), p: 0, c: 0, f: 0, own: true } : null; };
+const dfood = (f) => { const own = !f.ref && S.mine.find((x) => x.k && plain(x.name) === plain(f.name)); if (own) return { ...own, partial: false }; const h = f.ref ? { food: FOODS.find((x) => x.name === f.ref) } : lookup(f.name, f.state, FOODS); return h?.food ? { ...h.food, partial: h.partial } : num(f.k100) ? { name: '', k: num(f.k100), p: 0, c: 0, f: 0, own: true } : null; };
 // Voci di diario di un alimento della foto: intero, oppure base a crudo più condimento.
 function dparts(f) {
   const l = PLATE.split(f, FOODS);
@@ -452,6 +452,7 @@ const V = {
   wait: (s) => `${top('Cerco il prodotto')}<p>Codice ${esc(s.code)}…</p>`,
   food: (s) => `${top(s.to === 'pantry' ? (s.old ? 'Modifica prodotto' : 'Nuovo in dispensa') : 'Nuovo alimento')}${msg(s.msg)}
     <label>Nome<input id="fn" data-i="name" value="${esc(s.f.name)}"></label><div><small>Valori per 100 g</small>${nutFields(s.f)}</div>
+    ${s.ptxt != null ? `<label>Incolla qui il testo copiato<textarea id="ptxt" rows="4" data-i="ptxt">${esc(s.ptxt)}</textarea></label><button class="btn2" data-a="nuread">Leggi i valori</button>` : `<button class="btn2" data-a="nupaste">${ic('copy')}Incolla valori copiati da internet</button>`}
     <div class="chips"><button data-a="fst" data-v="crudo" aria-pressed="${s.f.state === 'crudo'}">Peso da crudo</button><button data-a="fst" data-v="cotto" aria-pressed="${s.f.state === 'cotto'}">Da cotto</button><button data-a="fst" data-v="" aria-pressed="${!s.f.state}">Non conta</button></div>
     ${s.to === 'pantry' ? `<label>Quantità in grammi o ml<input id="fq" inputmode="decimal" data-i="fqty" value="${esc(s.f.qty)}"></label>
     <div class="card"><h3>Scadenza</h3>${s.reading ? `<p role="status" id="rd" class="warn">${esc(s.reading)}</p><button class="btn2" data-a="rdstop">Annulla</button>` : `<div class="duo"><label class="btn file" style="color:var(--onact)">${ic('cam')}Fotografa<input type="file" accept="image/*" capture="environment" data-c="exppic" hidden></label><button class="btn" data-a="voice">${ic('mic')}<span>${esc(s.hear || 'Dilla a voce')}</span></button></div><label class="btn2 file">Scegli una foto già fatta<input type="file" accept="image/*" data-c="exppic" hidden></label>`}
@@ -643,6 +644,15 @@ const A = {
   online() { searchOnline(); },
   close, tab(v) { ui.tab = v; render(); scrollTo(0, 0); }, day(v) { ui.d = addDays(ui.d, +v); render(); }, type(v) { day().type = v; save(); render(); },
   add(v) { if (ui.tab !== 'oggi') { ui.d = today(); } sheet({ t: 'add', meal: v || mealNow(), q: '' }); },
+  async nupaste() {
+    if (ui.sheet.t === 'add') A.manual(); const s = ui.sheet; let t = '';
+    try { t = await navigator.clipboard.readText(); } catch { /* si incolla a mano */ }
+    if (ui.sheet !== s) return; s.ptxt = t; if (t) A.nuread(); else { redraw(); $('#ptxt').focus(); }
+  },
+  nuread() {
+    const s = ui.sheet, v = ONLINE.parseValues(s.ptxt); if (!v) { s.msg = 'Non trovo le calorie in questo testo. Copia la riga con kcal, proteine, carboidrati e grassi.'; draw(); dlg.scrollTop = 0; return; }
+    for (const k of 'kpcf') s.f[k] = v[k] ?? ''; s.msg = v.note; s.ptxt = null; draw(); dlg.scrollTop = 0;
+  },
   pick(v) { const x = found[+v]; portion(x.o, ui.sheet.meal); }, manual() { sheet({ t: 'food', to: 'meal', meal: ui.sheet.meal, f: { name: ui.sheet.q || '', k: '', p: '', c: '', f: '', state: '' } }); },
   edit(v, b) { const e = peek(ui.d).meals[b.dataset.m].find((x) => x.id === v), t = lookup(e.n, e.state, FOODS); portion({ ...e, name: e.n, por: 0, pz: t && !t.partial ? t.food.pz : 0 }, b.dataset.m, e, b.dataset.m); },
   unit(v) { const s = ui.sheet, g = pcalc(s).g; s.unit = v; s.qty = String(v === 'pz' ? r1(g / s.f.pz) || 1 : g); draw(); },
@@ -719,7 +729,7 @@ function toastAfter(t, u) { save(); close(); render(); toast(t, u); }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b.dataset.v, b); else if (e.target === dlg) close(); });
 document.addEventListener('input', (e) => {
   const k = e.target.dataset.i, v = e.target.value, s = ui.sheet; if (!k || !s) return; const n = +e.target.dataset.n;
-  if (k === 'q') { s.q = v; $('#res').innerHTML = rlist(); } else if (k === 'qty') { s.qty = v; $('#out').innerHTML = pout(s); } else if (k === 'code') s.code = v; else if (k === 'raw') s.raw = v; else if (k === 'lt') s.lt = v; else if (k === 'ig') s.f.g = v; else if (k === 'pg') { const [j, i] = e.target.dataset.n.split('.'); s.sel[j][i] = v; $('#ct').innerHTML = ptot(s); } else if (k === 'cg') { s.sel[n] = v; $('#ct').innerHTML = ctot(s); } else if (k === 'kname') s.name = v;
+  if (k === 'q') { s.q = v; $('#res').innerHTML = rlist(); } else if (k === 'qty') { s.qty = v; $('#out').innerHTML = pout(s); } else if (k === 'code') s.code = v; else if (k === 'raw') s.raw = v; else if (k === 'ptxt') s.ptxt = v; else if (k === 'lt') s.lt = v; else if (k === 'ig') s.f.g = v; else if (k === 'pg') { const [j, i] = e.target.dataset.n.split('.'); s.sel[j][i] = v; $('#ct').innerHTML = ptot(s); } else if (k === 'cg') { s.sel[n] = v; $('#ct').innerHTML = ctot(s); } else if (k === 'kname') s.name = v;
   else if (k === 'extext') { s.ext = v; s.f.exp = parseDate(v, today()) || ''; $('#exo').innerHTML = exout(s); } else if (k === 'fqty') s.f.qty = v; else if (k === 'name' || 'kpcf'.includes(k)) s.f[k] = v;
   else if (k[0] === 'd') { const f = S.draft.list[n]; if (k === 'dn') { f.name = v; f.unsure = false; f.ref = ''; } else if (k === 'dr') f.raw = num(v); else if (k === 'ds') f.sg = num(v); else if (k === 'dg') f.g = num(v); else f.k100 = v; $('#di' + n).textContent = dinfo(f); $('#dt').innerHTML = dtot(); save(); }
 });

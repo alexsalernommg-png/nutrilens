@@ -36,6 +36,28 @@ const ONLINE = (() => {
     return { list, down: [a.status === 'rejected' && 'Open Food Facts', b.status === 'rejected' && 'USDA'].filter(Boolean) };
   }
   // Pagine da aprire a mano: funzionano anche dove l'app non può collegarsi.
-  const links = (q) => { const e = encodeURIComponent(q); return [['Google', `https://www.google.com/search?q=${e}+calorie+per+100+g`], ['Open Food Facts', `https://it.openfoodfacts.org/cgi/search.pl?search_terms=${e}&search_simple=1&action=process`], ['Tabelle CREA', 'https://www.alimentinutrizione.it/']]; };
-  return { search, links };
+  const links = (q) => { const e = encodeURIComponent(q); return [['Google', `https://www.google.com/search?q=${e}+calorie+proteine+carboidrati+grassi+per+100+g`], ['FatSecret', `https://www.fatsecret.it/calorie-nutrizione/search?q=${e}`], ['Open Food Facts', `https://it.openfoodfacts.org/cgi/search.pl?search_terms=${e}&search_simple=1&action=process`], ['Tabelle CREA', 'https://www.alimentinutrizione.it/']]; };
+  // Ricava i valori da un testo copiato: "per 100g - Calorie: 351kcal | Gras: 1,50g", tabelle, frasi di Google.
+  function parseValues(text) {
+    const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d)[.\u00a0 ](?=\d{3}\s*kj)/g, '$1').replace(/(\d),(\d)/g, '$1.$2').replace(/[\u2013\u2014]/g, '-').replace(/\d+(?:\.\d+)?\s*kj\b/g, ' ').replace(/[ \t\u00a0]+/g, ' ');
+    const N = '(\\d+(?:\\.\\d+)?)(?: ?(?:-|e|a) ?(\\d+(?:\\.\\d+)?))?', G = ' ?(?:g|gr|grammi)\\b', H = '100 ?(?:g|gr|grammi|ml)\\b';
+    const val = (m) => (m ? (m[2] ? (+m[1] + +m[2]) / 2 : +m[1]) : null);
+    const kcal = (s) => val(s.match(new RegExp(N + ' ?(?:kcal|calorie|cal\\b)'))) ?? val(s.match(new RegExp('(?:calorie|kcal|energia|valore energetico)[^\\d]{0,25}' + N)));
+    const macro = (s, l) => {
+      const bad = '(?!\\w* ?(?:satur|mono|poli|trans|insatur))';
+      return val(s.match(new RegExp(N + G + ' (?:di|of) ' + l + bad))) ?? val(s.match(new RegExp('\\b' + l + bad + '[^\\d]{0,20}?' + N + G))) ?? val(s.match(new RegExp('\\b' + l + bad + '[^\\d]{0,12}' + N)));
+    };
+    const at = t.search(new RegExp('\\b' + H)), after = at >= 0 ? t.slice(at).replace(new RegExp(H), ' ') : '', near = val(t.match(new RegExp(N + ' ?(?:kcal|calorie)[^\\d]{0,25}' + H)));
+    let s = t, base = 100, sure = at >= 0;
+    if (near === null && after && kcal(after) !== null && after.search(/\d/) < 60) s = after;
+    else if (near === null) { const m = t.match(/(?:porzione|piatto|fetta|pezzo|tazza|per|\()[^\d\n]{0,20}(\d+(?:\.\d+)?) ?(?:g|gr|grammi)\b/); if (at < 0 && m && +m[1] >= 5) { base = +m[1]; sure = true; } }
+    const k0 = near ?? kcal(s); if (!k0) return null;
+    const c = (x) => (x === null ? null : Math.round(x * 1000 / base) / 10);
+    const v = { k: c(k0), p: c(macro(s, 'prot')), c: c(macro(s, 'carb')), f: c(macro(s, '(?:gras|lipid)')) };
+    if (v.k > 905) return null;
+    const full = v.p !== null && v.c !== null && v.f !== null, off = full && Math.abs(4 * v.p + 4 * v.c + 9 * v.f - v.k) > Math.max(40, v.k * .25);
+    return { ...v, base, note: !sure ? 'Non trovo per quanti grammi sono: ho supposto 100 g, controlla.' : off ? 'Calorie e macro non tornano fra loro: controlla i numeri.' : !full ? 'Ho trovato solo una parte dei valori: completa il resto, se lo conosci.' : base !== 100 ? `Erano per ${base} g: li ho riportati a 100 g.` : 'Valori letti: controllali e continua.' };
+  }
+  return { search, links, parseValues };
 })();
+if (typeof module !== 'undefined') module.exports = ONLINE;
