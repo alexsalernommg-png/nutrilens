@@ -39,6 +39,7 @@ Regole:
 - Un piatto composto è una riga sola, con il peso totale condimento compreso. Alimenti separati nel piatto sono righe separate.
 - Pesa solo la parte commestibile, come si trova nel piatto. Se vedi pezzi contabili, contali e moltiplica.
 - Controlla il peso con le porzioni abituali: un primo condito 250-350 g, un secondo di carne o pesce 120-180 g, un contorno 150-200 g. Scostati se la foto mostra chiaramente altro.
+- Se le foto sono più di una, mostrano lo stesso pasto: conta ogni alimento una volta sola.
 - Scrivi "incerto" se non sei sicuro di cosa sia. Non contare due volte lo stesso alimento e non calcolare le calorie.`;
   return { primo, split, near, ask };
 })();

@@ -204,7 +204,7 @@ function vAltro() {
   <h2>I tuoi dati</h2><p class="dim">Restano solo su questo dispositivo. ${S.backup ? 'Ultima copia: ' + fmt(S.backup) + '.' : 'Nessuna copia ancora.'}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 9.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 10.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -286,13 +286,13 @@ function pout(s) {
   ${p ? `<small>${g > have ? `In dispensa ne risultano solo ${have} g.` : `In dispensa ne resteranno ${r1(have - g)} g.`}</small>` : ''}
   ${g && (g < 3 || g > 900) ? '<div class="warn">Quantità insolita: controlla se intendevi pezzi o grammi.</div>' : ''}`;
 }
-const MAKE = `Crea un comando chiamato "Foto pasto" che riceve un testo come input e poi:
-1. scatta una foto con la fotocamera posteriore
-2. la ridimensiona a 1024 pixel di larghezza
-3. usa l'azione "Usa modello", con il modello cloud, dandole come richiesta l'input del comando rapido seguito dall'immagine ridimensionata
-4. copia la risposta negli appunti`;
+const MAKES = [['Foto pasto', '1. scatta una foto con la fotocamera posteriore'], ['Foto libreria', '1. fa selezionare una o più foto dalla libreria']].map(([n, first]) => `Crea un comando chiamato "${n}" che riceve un testo come input e poi:
+${first}
+2. ridimensiona le immagini a 1024 pixel di larghezza
+3. usa l'azione "Usa modello", con il modello cloud, dandole come richiesta l'input del comando rapido seguito dalle immagini ridimensionate
+4. copia la risposta negli appunti`);
 const askText = () => PLATE.ask(MEALS[ui.pm || mealNow()].toLowerCase(), S.plate);
-const shortcut = () => `shortcuts://run-shortcut?name=Foto%20pasto&input=text&text=${encodeURIComponent(askText())}`;
+const shortcut = (name) => `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(askText())}`;
 const dfood = (f) => { const h = f.ref ? { food: FOODS.find((x) => x.name === f.ref) } : lookup(f.name, f.state, FOODS); return h?.food ? { ...h.food, partial: h.partial } : num(f.k100) ? { name: '', k: num(f.k100), p: 0, c: 0, f: 0, own: true } : null; };
 // Voci di diario di un alimento della foto: intero, oppure base a crudo più condimento.
 function dparts(f) {
@@ -423,13 +423,13 @@ const V = {
     <label>Nome<input id="fn" data-i="name" value="${esc(s.f.name)}"></label><div><small>Valori per 100 g</small>${nutFields(s.f)}</div>
     <div class="chips"><button data-a="fst" data-v="crudo" aria-pressed="${s.f.state === 'crudo'}">Peso da crudo</button><button data-a="fst" data-v="cotto" aria-pressed="${s.f.state === 'cotto'}">Da cotto</button><button data-a="fst" data-v="" aria-pressed="${!s.f.state}">Non conta</button></div>
     ${s.to === 'pantry' ? `<label>Quantità in grammi o ml<input id="fq" inputmode="decimal" data-i="fqty" value="${esc(s.f.qty)}"></label>
-    <div class="card"><h3>Scadenza</h3>${s.reading ? `<p role="status" id="rd" class="warn">${esc(s.reading)}</p><button class="btn2" data-a="rdstop">Annulla</button>` : `<div class="duo"><label class="btn file" style="color:var(--onact)">${ic('cam')}Fotografa<input type="file" accept="image/*" capture="environment" data-c="exppic" hidden></label><button class="btn" data-a="voice">${ic('mic')}<span>${esc(s.hear || 'Dilla a voce')}</span></button></div>`}
+    <div class="card"><h3>Scadenza</h3>${s.reading ? `<p role="status" id="rd" class="warn">${esc(s.reading)}</p><button class="btn2" data-a="rdstop">Annulla</button>` : `<div class="duo"><label class="btn file" style="color:var(--onact)">${ic('cam')}Fotografa<input type="file" accept="image/*" capture="environment" data-c="exppic" hidden></label><button class="btn" data-a="voice">${ic('mic')}<span>${esc(s.hear || 'Dilla a voce')}</span></button></div><label class="btn2 file">Scegli una foto già fatta<input type="file" accept="image/*" data-c="exppic" hidden></label>`}
     ${s.emsg ? `<p class="warn" role="status">${esc(s.emsg)}</p>` : ''}${s.alts?.length ? `<div class="chips">${s.alts.map((d) => `<button data-a="expalt" data-v="${d}">${fmt(d)}</button>`).join('')}</div>` : ''}
     <label>Oppure scrivila<input id="ex" data-i="extext" value="${esc(s.ext || '')}" placeholder="dodici marzo 2027" autocomplete="off"></label><div class="chips">${[[3, '3 giorni'], [7, '1 settimana'], [30, '1 mese'], [180, '6 mesi']].map(([n, t]) => `<button data-a="exq" data-v="${n}">Tra ${t}</button>`).join('')}</div><div id="exo">${exout(s)}</div></div>` : ''}
     <button class="btn" data-a="fsave">${s.to === 'pantry' ? (s.old ? 'Salva' : 'Metti in dispensa') : 'Continua'}</button>${s.old ? '<button class="btn2" data-a="pdel">Elimina dalla dispensa</button>' : ''}`,
-  photo: (s) => `${top('Pasto da foto')}${msg(s.msg)}<a class="btn" href="${esc(shortcut())}">${ic('cam')}Scatta con «Foto pasto»</a>
+  photo: (s) => `${top('Pasto da foto')}${msg(s.msg)}<a class="btn" href="${esc(shortcut('Foto pasto'))}">${ic('cam')}Scatta una foto</a><a class="btn" href="${esc(shortcut('Foto libreria'))}">${ic('copy')}Scegli foto già fatte</a>
     <h3>Quanto è largo il piatto?</h3><div class="chips">${[0, 21, 24, 27, 30].map((n) => `<button data-a="plate" data-v="${n}" aria-pressed="${S.plate === n}">${n ? n + ' cm' : 'Non so'}</button>`).join('')}</div><button class="btn2" data-a="paste">Incolla il risultato</button><label>Risultato del Comando Rapido<textarea id="raw" rows="5" data-i="raw" placeholder="lasagne al forno | cotto | 280 | sicuro">${esc(s.raw || '')}</textarea></label>
-    <button class="btn2" data-a="read">Leggi gli alimenti</button><button class="btn2" data-a="howto">Non ho ancora il comando</button>`,
+    <button class="btn2" data-a="read">Leggi gli alimenti</button><button class="btn2" data-a="howto">Crea o sistema i comandi</button>`,
   review: (s) => `${top('Controlla il piatto')}${msg(s.msg)}${mealSel(S.draft.meal)}${(() => { const l = peek(S.draft.d).meals[S.draft.meal] || []; return l.length ? `<p class="warn">In ${MEALS[S.draft.meal].toLowerCase()} ci sono già ${l.length} ${l.length === 1 ? 'voce' : 'voci'}, ${R(totals(l).k)} kcal. Se è lo stesso piatto, non aggiungerlo di nuovo.</p>` : ''; })()}
     ${S.draft.list.map((f, i) => `<div class="card"><div class="row"><input id="dn${i}" aria-label="Alimento ${i + 1}" data-i="dn" data-n="${i}" value="${esc(f.name)}"><button class="plus" data-a="drm" data-v="${i}" aria-label="Togli ${esc(f.name)}">✕</button></div>
       ${f.unsure ? '<small class="exp">Alimento incerto: controlla il nome.</small>' : ''}${f.raw && PLATE.primo(f.name, FOODS) ? '' : `<div class="row"><input id="dg${i}" aria-label="Grammi" inputmode="decimal" data-i="dg" data-n="${i}" value="${f.g}" style="flex:0 0 92px;font-weight:700"><span>g</span><div class="chips"><button data-a="dst" data-v="${i}">${f.state}</button><button data-a="dwe" data-v="${i}" aria-pressed="${f.weighed}">Pesato</button></div></div>`}
@@ -439,8 +439,8 @@ const V = {
     <div id="dt">${dtot()}</div><button class="btn" data-a="dsave">Aggiungi al diario</button><button class="btn2" data-a="ddrop">Scarta la foto</button>`,
   keep: (s) => `${top(s.id ? 'Modifica pasto salvato' : 'Salva nella dieta')}${msg(s.msg)}<label>Nome<input id="kn" data-i="kname" value="${esc(s.name)}"></label><h3>In quali giorni?</h3><div class="chips">${DAYN.map((n, i) => `<button data-a="kday" data-v="${i}" aria-pressed="${s.days.includes(i)}">${n}</button>`).join('')}</div><button class="btn" data-a="ksave">Salva</button>${s.id ? '<button class="btn2" data-a="kdel">Elimina pasto salvato</button>' : ''}`,
   alt: (s) => { const b = S.saved.find((x) => x.id === s.id), k = totals(b.items).k; const l = S.saved.filter((x) => x.id !== b.id).map((x) => ({ x, d: totals(x.items).k - k })).filter((o) => Math.abs(o.d) <= k * .15).sort((a, c) => Math.abs(a.d) - Math.abs(c.d)); return `${top('Al posto di ' + b.name)}<p class="dim">Pasti salvati entro il 15% di ${R(k)} kcal.</p>${l.map((o) => mealCard(o.x)).join('') || '<p>Nessuna alternativa simile: salva altri pasti che ti piacciono dal diario.</p>'}`; },
-how: () => `${top('Comando «Foto pasto»')}<p><b>Se ce l’hai già:</b> aprilo in Comandi Rapidi, cancella il testo dentro «Usa il modello» lasciando «Immagine ridimensionata», e davanti inserisci la variabile <b>Input comando rapido</b>. Da lì in poi le istruzioni le manda l’app, sempre aggiornate.</p>
-    <p><b>Se non ce l’hai:</b> in Comandi Rapidi tocca + e incolla questa descrizione.</p><textarea id="ht" rows="8" readonly>${esc(MAKE)}</textarea><button class="btn" data-a="hcopy">Copia la descrizione</button>`,
+how: () => `${top('I due comandi')}<p>In Comandi Rapidi tocca <b>+</b>, incolla la descrizione e controlla che il nome sia identico.</p>
+    ${['Foto già fatte: «Foto libreria»', 'Foto al momento: «Foto pasto»'].map((t, k) => { const i = 1 - k; return `<div class="card"><h3>${t}</h3><textarea id="ht${i}" rows="6" readonly aria-label="${t}">${esc(MAKES[i])}</textarea><button class="btn" data-a="hcopy" data-v="${i}">Copia la descrizione</button></div>`; }).join('')}`,
   imp: (s) => `${top('Ripristinare la copia?')}<p>Contiene ${Object.keys(s.o.days).length} giorni e ${s.o.pantry.length} prodotti. Sostituisce i dati attuali (${Object.keys(S.days).length} giorni, ${S.pantry.length} prodotti).</p><button class="btn" data-a="impgo">Ripristina</button><button class="btn2" data-a="close">Lascia tutto com’è</button>`
 };
 function exout(s) { return s.f.exp ? `<p>Scade il <b>${fmt(s.f.exp)}</b>${s.f.exp < today() ? ' <span class="exp">(già passata: controlla)</span>' : ''}</p>` : s.ext ? '<small class="exp">Data non capita. Prova «12 marzo 2027» o «03/2027».</small>' : '<small>Puoi anche lasciarla vuota.</small>'; }
@@ -663,7 +663,7 @@ const A = {
     if (D.oil) l.push(entry({ n: 'Olio e condimenti', g: D.oil, k: 884, f: 100, est: true }));
     ui.d = D.d; ui.tab = 'oggi'; S.draft = null; toastAfter(`Pasto aggiunto.${n ? ` Scorte scalate: ${n}.` : ''}`, u);
   },
-  howto() { sheet({ t: 'how' }); }, async hcopy() { try { await navigator.clipboard.writeText(MAKE); toast('Descrizione copiata.'); } catch { $('#ht').select(); toast('Copia il testo selezionato.'); } },
+  howto() { sheet({ t: 'how' }); }, async hcopy(v) { try { await navigator.clipboard.writeText(MAKES[v]); toast('Descrizione copiata.'); } catch { $('#ht' + v).select(); toast('Copia il testo selezionato.'); } },
   dday(v) { ui.dietDay = +v; render(); }, keep(v) { sheet({ t: 'keep', meal: v, name: peek(ui.d).meals[v].map((e) => e.n).slice(0, 2).join(' e ').slice(0, 60), days: [wd(ui.d)] }); },
   sedit(v) { const m = S.saved.find((x) => x.id === v); sheet({ t: 'keep', id: v, name: m.name, days: [...m.days] }); }, kday(v) { const s = ui.sheet; v = +v; s.days = s.days.includes(v) ? s.days.filter((x) => x !== v) : [...s.days, v]; draw(); },
   ksave() { const s = ui.sheet, u = snap(); if (!s.name.trim()) { s.msg = 'Scrivi un nome.'; return draw(); } if (s.id) Object.assign(S.saved.find((x) => x.id === s.id), { name: s.name.trim(), days: s.days }); else S.saved.push({ id: uid(), name: s.name.trim(), meal: s.meal, days: s.days, items: peek(ui.d).meals[s.meal].map((e) => { const { pid, used, gp, ...r } = e; return r; }) }); toastAfter('Salvato nella dieta.', u); },
