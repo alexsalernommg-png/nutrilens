@@ -28,7 +28,8 @@ const G0 = { k: 2200, p: 140, c: 260, f: 66 };
 const fresh = () => ({ v: 1, goals: { base: { ...G0 }, on: { ...G0 }, off: { ...G0 } }, days: {}, pantry: [], mine: [], saved: [], diet: { name: '', items: [], plan: [] }, draft: null, backup: null, warn: 7, theme: 'light', shop: [], usda: '', plate: 0 });
 const cleanN = (o) => ({ k: num(o.k), p: num(o.p), c: num(o.c), f: num(o.f) });
 const isDay = (d) => /^\d{4}-\d\d-\d\d$/.test(d) && iso(fromIso(d)) === d;
-const entry = (e) => ({ id: String(e.id || uid()), n: String(e.n || 'Alimento').slice(0, 80), g: num(e.g), ...cleanN(e), est: !!e.est, state: e.state === 'crudo' ? 'crudo' : e.state === 'cotto' ? 'cotto' : '', ...(e.pid ? { pid: String(e.pid), used: num(e.used) } : {}), ...(e.gp ? { gp: num(e.gp) } : {}) });
+const isTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '');
+const entry = (e) => ({ id: String(e.id || uid()), n: String(e.n || 'Alimento').slice(0, 80), g: num(e.g), ...cleanN(e), est: !!e.est, state: e.state === 'crudo' ? 'crudo' : e.state === 'cotto' ? 'cotto' : '', ...(e.pid ? { pid: String(e.pid), used: num(e.used) } : {}), ...(e.gp ? { gp: num(e.gp) } : {}), ...(isTime(e.t) ? { t: e.t } : {}) });
 const ditem = (f) => ({ name: String(f.name || 'Alimento').slice(0, 60), g: num(f.g), meals: (Array.isArray(f.meals) ? f.meals : []).filter((m) => MEALS[m]), ...cleanN(f), state: f.state === 'crudo' ? 'crudo' : f.state === 'cotto' ? 'cotto' : '', ref: String(f.ref || '').slice(0, 60), grp: DGROUPS[f.grp] ? f.grp : 'c', why: String(f.why || '').slice(0, 160) });
 const planDays = (l) => (Array.isArray(l) ? l : []).slice(0, 14).map((d) => ({ n: +d.n || 1, train: !!d.train, meals: Object.fromEntries(Object.keys(PMEALS).filter((m) => d.meals?.[m]?.length).map((m) => [m, d.meals[m].slice(0, 8).map((s) => ({ r: PSLOTS.some(([k]) => k === s.r) ? s.r : 'x', o: (s.o || []).slice(0, 16).map((o) => ({ n: String(o.n || 'Alimento').slice(0, 70), g: num(o.g), ...cleanN(o), state: o.state === 'crudo' ? 'crudo' : o.state === 'cotto' ? 'cotto' : '', note: String(o.note || '').slice(0, 100) })) }))])) }));
 // Ogni dato che entra (memoria o backup) passa da qui.
@@ -40,6 +41,7 @@ function normal(o) {
     const meals = {};
     for (const m in MEALS) if (Array.isArray(x.meals?.[m]) && x.meals[m].length) meals[m] = x.meals[m].map(entry);
     s.days[d] = { type: ['base', 'on', 'off'].includes(x.type) ? x.type : 'base', meals };
+    for (const m in MEALS) if (meals[m] && isTime(x.time?.[m])) (s.days[d].time ||= {})[m] = x.time[m];
     for (const m in MEALS) if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.photo?.[m] || '') && x.photo[m].length < 120000) (s.days[d].photo ||= {})[m] = x.photo[m];
   }
   const food = (f) => ({ id: String(f.id || uid()), name: String(f.name || 'Prodotto').slice(0, 80), code: /^\d{8,13}$/.test(f.code) ? f.code : '', ...cleanN(f), state: f.state === 'cotto' ? 'cotto' : f.state === 'crudo' ? 'crudo' : '', por: num(f.por), pz: num(f.pz) });
@@ -112,9 +114,29 @@ function suggestion() {
 }
 // Testo per il nutrizionista: "Alimento 80 g, Alimento 20 g", un pasto per riga.
 const nutriMeal = (l) => { const m = new Map(); for (const e of l) m.set(e.n, (m.get(e.n) || 0) + e.g); return [...m].map(([n, g]) => `${n} ${R(g)} g`).join(', '); };
-const nutriDay = (d) => Object.keys(MEALS).filter((m) => peek(d).meals[m]?.length).map((m) => `${MEALS[m]}: ${nutriMeal(peek(d).meals[m])}`).join('\n');
+// L'ora sta sul pasto; gli spuntini possono essere più d'uno al giorno, quindi lì sta su ogni voce.
+const HOUR = { colazione: '08:00', pranzo: '13:00', spuntini: '16:30', pre: '17:30', post: '19:00', cena: '20:00' };
+function nutriBlocks(d) {
+  const x = peek(d), out = [];
+  for (const m in MEALS) {
+    const l = x.meals[m] || []; if (!l.length) continue;
+    if (m !== 'spuntini') { out.push({ m, t: x.time?.[m] || '', l }); continue; }
+    const g = new Map(); for (const e of l) g.set(e.t || '', [...(g.get(e.t || '') || []), e]);
+    for (const [t, k] of g) out.push({ m, t, l: k });
+  }
+  return out.map((b, i) => ({ ...b, i })).sort((p, q) => (p.t || HOUR[p.m] || '16:30').localeCompare(q.t || HOUR[q.m] || '16:30') || p.i - q.i);
+}
+const nutriLine = (b) => `${b.m === 'spuntini' ? 'Spuntino' : MEALS[b.m]}${b.t ? `, ore ${b.t}` : ''}: ${nutriMeal(b.l)}`;
+const nutriDay = (d) => nutriBlocks(d).map(nutriLine).join('\n');
+const nowTime = () => new Date().toTimeString().slice(0, 5);
+// Propone l'ora attuale solo se stai registrando il pasto di adesso; altrimenti la scegli tu.
+function stampTime(d, m, added, first) {
+  if (d !== today()) return;
+  if (m === 'spuntini') { const t = nowTime(); for (const e of added) e.t ||= t; }
+  else if (first && !S.days[d].time?.[m] && (m === mealNow() || m === 'pre' || m === 'post')) (S.days[d].time ||= {})[m] = nowTime();
+}
 function nutriText(s) {
-  if (s.scope === 'meal') return nutriMeal(peek(ui.d).meals[s.meal] || []);
+  if (s.scope === 'meal') { const b = nutriBlocks(ui.d).filter((y) => y.m === s.meal); return b.some((y) => y.t) ? b.map(nutriLine).join('\n') : nutriMeal(peek(ui.d).meals[s.meal] || []); }
   if (s.scope === 'day') return nutriDay(ui.d);
   return Array.from({ length: 7 }, (_, i) => addDays(ui.d, i - 6)).filter((d) => nutriDay(d)).map((d) => `${fromIso(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}\n${nutriDay(d)}`).join('\n\n');
 }
@@ -143,7 +165,7 @@ function vOggi() {
     if ((m === 'pre' || m === 'post') && x.type === 'off' && !l.length) continue;
     const s = totals(l), tot = s.p * 4 + s.c * 4 + s.f * 9 || 1;
     h += `<article class="mealc"><button class="open" data-a="meal" data-v="${m}" aria-label="Apri ${MEALS[m]}">${x.photo?.[m] ? `<img class="cover" src="${x.photo[m]}" alt="">` : ART(m)}
-      <span class="body"><span class="kc"><b>${R(s.k)}</b> kcal</span><span class="split">${l.length ? MK.map(([k]) => `<i class="${k}" style="width:${s[k] * (k === 'f' ? 9 : 4) / tot * 100}%"></i>`).join('') : ''}</span><span class="leg"><em class="p">P ${R(s.p)}</em><em class="c">C ${R(s.c)}</em><em class="f">G ${R(s.f)}</em></span><span class="names">${l.length ? esc(l.map((e) => e.n).join(', ')) : 'Da aggiungere'}</span></span></button>
+      <span class="body"><span class="kc"><b>${R(s.k)}</b> kcal${l.length && (m === 'spuntini' ? [...new Set(l.map((e) => e.t).filter(Boolean))].sort()[0] : x.time?.[m]) ? `, ${m === 'spuntini' ? [...new Set(l.map((e) => e.t).filter(Boolean))].sort().join(' e ') : x.time[m]}` : ''}</span><span class="split">${l.length ? MK.map(([k]) => `<i class="${k}" style="width:${s[k] * (k === 'f' ? 9 : 4) / tot * 100}%"></i>`).join('') : ''}</span><span class="leg"><em class="p">P ${R(s.p)}</em><em class="c">C ${R(s.c)}</em><em class="f">G ${R(s.f)}</em></span><span class="names">${l.length ? esc(l.map((e) => e.n).join(', ')) : 'Da aggiungere'}</span></span></button>
       <span class="name">${MEALS[m]}</span><button class="add" data-a="add" data-v="${m}" aria-label="Aggiungi a ${MEALS[m]}">+</button></article>`;
   }
   h += '</div>';
@@ -230,7 +252,7 @@ function vAltro() {
   <h2>Copia su file</h2><p class="dim">Un file da tenere dove vuoi, comprese le foto dei pasti. ${S.backup ? 'Ultima: ' + fmt(S.backup) + '.' : ''}</p>
   <div class="duo"><button class="btn2" data-a="export">Crea copia</button><button class="btn2" data-a="importask">Ripristina copia</button></div><input id="imp" type="file" accept="application/json,.json" hidden data-c="import">
   <h2>Foto del piatto</h2><button class="btn2" data-a="howto">Istruzioni per il Comando Rapido</button>
-  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 14.</p></div>`;
+  <p class="dim">Valori nutrizionali medi indicativi; quelli dei prodotti confezionati arrivano da Open Food Facts (licenza ODbL) e possono contenere errori: confrontali con l’etichetta. Versione 15.</p></div>`;
 }
 function render() {
   $('#head>div').innerHTML = head();
@@ -271,7 +293,10 @@ function results(q) {
   }
   const raw = plain(q).split(/[^a-z0-9]+/).filter((x) => x && !STOP.has(x)).map(stem);
   const ok = (t) => { const n = plain(t).split(/[^a-z0-9]+/); return raw.every((x) => n.some((y) => y.startsWith(x))); };
-  return [...P.filter((x) => ok(x.o.name)), ...S.mine.filter((f) => ok(f.name)).map((f) => mk(f, 'm', 'tuo prodotto')), ...FOODS.filter((f) => ok(f.name + ' ' + f.al.join(' '))).map((f) => mk(f, 't', `${f.k} kcal per 100 g`))].slice(0, 40);
+  // Prima chi si chiama proprio così, poi chi contiene la parola intera, poi chi comincia soltanto allo stesso modo.
+  const pq = plain(q).trim(), sc = (f) => { const n = plain(f.name), l = n.split(/[^a-z0-9]+/).map(stem), all = (t) => raw.every((x) => t.includes(x)); return n === pq ? 0 : all(l) && l[0] === raw[0] ? 1 : all(l) ? 2 : f.al?.some((x) => plain(x) === pq) ? 3 : ok(f.name) ? 4 : 5; };
+  const rank = (l) => l.map((f, i) => [sc(f), i, f]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((x) => x[2]);
+  return [...P.filter((x) => ok(x.o.name)), ...rank(S.mine.filter((f) => ok(f.name))).map((f) => mk(f, 'm', 'tuo prodotto')), ...rank(FOODS.filter((f) => ok(f.name + ' ' + f.al.join(' ')))).map((f) => mk(f, 't', `${f.k} kcal per 100 g`))].slice(0, 40);
 }
 let found = [];
 const rlist = () => {
@@ -425,7 +450,8 @@ const V = {
   meal: (s) => { const x = peek(ui.d), l = x.meals[s.meal] || [], t = totals(l), y = peek(addDays(ui.d, -1)).meals[s.meal];
     return `${top(MEALS[s.meal])}${x.photo?.[s.meal] ? `<img class="cover big" src="${x.photo[s.meal]}" alt="Foto di ${MEALS[s.meal]}">` : ART(s.meal, 'big')}
     <p><b class="num">${R(t.k)} kcal</b><br><small>${macro(t)}${l.some((e) => e.est) ? ', ' + range(t) : ''}</small></p>
-    <div>${l.map((e) => `<button class="item line" data-a="edit" data-m="${s.meal}" data-v="${esc(e.id)}"><span>${esc(e.n)}<br><small>${r1(e.g)} g${e.est ? ' stimati' : ''}${e.pid ? ', dalla dispensa' : ''}</small></span><span class="r">${R(e.k * e.g / 100)} kcal</span></button>`).join('') || '<p class="dim">Ancora niente.</p>'}</div>
+    ${l.length && s.meal !== 'spuntini' ? `<div class="row when"><label for="mt">Ora del pasto</label><input id="mt" type="time" data-c="mtime" value="${x.time?.[s.meal] || ''}"><button class="btn2" data-a="tnow">Adesso</button></div>` : ''}
+    <div>${l.map((e) => `${s.meal === 'spuntini' ? `<div class="row when"><label for="t${esc(e.id)}">Ora</label><input id="t${esc(e.id)}" type="time" data-c="etime" data-v="${esc(e.id)}" value="${e.t || ''}"></div>` : ''}<button class="item line" data-a="edit" data-m="${s.meal}" data-v="${esc(e.id)}"><span>${esc(e.n)}<br><small>${r1(e.g)} g${e.est ? ' stimati' : ''}${e.pid ? ', dalla dispensa' : ''}</small></span><span class="r">${R(e.k * e.g / 100)} kcal</span></button>`).join('') || '<p class="dim">Ancora niente.</p>'}</div>
     <button class="btn" data-a="add" data-v="${s.meal}">Aggiungi</button>${l.length ? `<button class="btn2" data-a="nutri" data-v="${s.meal}">Testo per il nutrizionista</button>` : ''}
     <div class="duo">${l.length ? `<button class="btn2" data-a="keep" data-v="${s.meal}">Salva nella dieta</button>` : y?.length ? `<button class="btn2" data-a="again" data-v="${s.meal}">Ripeti, ${R(totals(y).k)} kcal</button>` : ''}<label class="btn2 file">${x.photo?.[s.meal] ? 'Cambia foto' : 'Metti una tua foto'}<input type="file" accept="image/*" data-c="cover" hidden></label>${x.photo?.[s.meal] ? `<button class="btn2" data-a="nophoto">Togli la foto</button>` : ''}</div>`; },
   dload: (s) => `${top('Carica la dieta')}${msg(s.msg)}<label class="btn" style="font-size:16px;color:var(--onact)">${s.busy ? 'Leggo il PDF…' : 'Scegli il PDF'}<input type="file" accept="application/pdf,.pdf,.txt" data-c="dietfile" hidden></label>
@@ -620,8 +646,9 @@ async function exportData() {
   if (ok) { S.backup = today(); save(); render(); toast('Copia creata. Tienila in iCloud Drive.'); } else toast('Copia non creata.');
 }
 const copyItems = (items, m) => {
-  const l = (day().meals[m] ||= []);
-  for (const e of items) { const p = matchStock(e.n, e.state), n = entry({ ...e, id: uid(), pid: p?.id, used: 0, gp: 0 }); if (p) take(n); l.push(n); }
+  const l = (day().meals[m] ||= []), first = !l.length, added = [];
+  for (const e of items) { const p = matchStock(e.n, e.state), n = entry({ ...e, id: uid(), pid: p?.id, used: 0, gp: 0, t: '' }); if (p) take(n); l.push(n); added.push(n); }
+  stampTime(ui.d, m, added, first);
 };
 
 // ---------- azioni ----------
@@ -687,7 +714,7 @@ const A = {
     const s = ui.sheet, { g } = pcalc(s); if (!g) { s.msg = 'Scrivi una quantità.'; return draw(); }
     const u = snap();
     if (s.old) { const e = s.old; give(e); e.g = g; e.est = s.est; if (e.pid) take(e); toastAfter('Porzione aggiornata.', u); }
-    else { const e = entry({ ...s.f, id: uid(), n: s.f.name, g, est: s.est, used: 0 }); if (e.pid) take(e); (day().meals[s.meal] ||= []).push(e); ui.tab = 'oggi'; toastAfter(`${s.f.name}: aggiunto.`, u); }
+    else { const e = entry({ ...s.f, id: uid(), n: s.f.name, g, est: s.est, used: 0 }); if (e.pid) take(e); const l = (day().meals[s.meal] ||= []); l.push(e); stampTime(ui.d, s.meal, [e], l.length === 1); ui.tab = 'oggi'; toastAfter(`${s.f.name}: aggiunto.`, u); }
   },
   del() { const s = ui.sheet, u = snap(); give(s.old); const l = day().meals; l[s.m] = l[s.m].filter((x) => x !== s.old); toastAfter('Tolto dal pasto.', u); },
   again(v) { const u = snap(); copyItems(peek(addDays(ui.d, -1)).meals[v], v); toastAfter('Pasto ripetuto.', u); },
@@ -711,6 +738,7 @@ const A = {
     if (s.old) Object.assign(s.old, base, { id: s.old.id, qty: num(f.qty) }); else S.pantry.push({ ...base, id: uid(), qty: num(f.qty) });
     ui.tab = s.shop ? 'spesa' : 'dispensa'; toastAfter(s.old ? 'Prodotto aggiornato.' : `${f.name}: in dispensa.`, u);
   },
+  tnow() { (day().time ||= {})[ui.sheet.meal] = nowTime(); save(); render(); redraw(); },
   nutri(v) { sheet({ t: 'nutri', meal: v, scope: v ? 'meal' : 'day' }); }, nscope(v) { ui.sheet.scope = v; draw(); },
   async ncopy() { try { await navigator.clipboard.writeText(nutriText(ui.sheet)); toast('Testo copiato.'); } catch { $('#nt').select(); toast('Copia il testo selezionato.'); } },
   nshare() { navigator.share({ text: nutriText(ui.sheet) }).catch(() => {}); },
@@ -735,10 +763,10 @@ const A = {
     if (!D.list.length) return no('Aggiungi almeno un alimento.');
     const bad = D.list.find((f) => !f.name.trim() || !dparts(f).length); if (bad) return no(`Completa nome, grammi e calorie di: ${bad.name || 'alimento senza nome'}.`);
     if (D.oil === null) return no('Rispondi su olio e condimenti, anche con «Niente».');
-    const u = snap(), l = ((S.days[D.d] ||= { type: 'base', meals: {} }).meals[D.meal] ||= []); let n = 0;
+    const u = snap(), l = ((S.days[D.d] ||= { type: 'base', meals: {} }).meals[D.meal] ||= []), had = l.length; let n = 0;
     for (const x of D.list.flatMap(dparts)) { const e = entry({ ...x, id: uid() }); if (e.pid) { take(e); n++; } l.push(e); }
     if (D.oil) l.push(entry({ n: 'Olio e condimenti', g: D.oil, k: 884, f: 100, est: true }));
-    ui.d = D.d; ui.tab = 'oggi'; S.draft = null; toastAfter(`Pasto aggiunto.${n ? ` Scorte scalate: ${n}.` : ''}`, u);
+    stampTime(D.d, D.meal, l.slice(had), !had); ui.d = D.d; ui.tab = 'oggi'; S.draft = null; toastAfter(`Pasto aggiunto.${n ? ` Scorte scalate: ${n}.` : ''}`, u);
   },
   howto() { sheet({ t: 'how' }); }, async hcopy() { try { await navigator.clipboard.writeText(MAKE); toast('Descrizione copiata.'); } catch { $('#ht').select(); toast('Copia il testo selezionato.'); } },
   dday(v) { ui.dietDay = +v; render(); }, keep(v) { sheet({ t: 'keep', meal: v, name: peek(ui.d).meals[v].map((e) => e.n).slice(0, 2).join(' e ').slice(0, 60), days: [wd(ui.d)] }); },
@@ -777,6 +805,11 @@ document.addEventListener('change', async (e) => {
   const t = e.target, c = t.dataset.c;
   if (t.dataset.i === 'dn') return void setTimeout(() => { if (ui.sheet?.t === 'review') draw(); }, 120);
   if (t.dataset.i === 'name' && ui.sheet?.t === 'ditem') { dfill(ui.sheet.f); return void setTimeout(() => { if (ui.sheet?.t === 'ditem') draw(); }, 120); }
+  if (c === 'mtime' || c === 'etime') {
+    const v = isTime(t.value) ? t.value : '', m = ui.sheet?.meal; if (!m) return; const x = day();
+    if (c === 'etime') { const e = x.meals[m].find((y) => y.id === t.dataset.v); if (v) e.t = v; else delete e.t; } else if (v) (x.time ||= {})[m] = v; else if (x.time) delete x.time[m];
+    save(); render(); return;
+  }
   if (c === 'usda') { S.usda = t.value.trim(); save(); return; }
   if (c === 'cover' && t.files[0]) return void setCover(t.files[0], ui.sheet);
   if (c === 'platepic' && t.files.length) { const s = ui.sheet; s.files = [...t.files]; s.sent = false; return void makeShot(s); }
