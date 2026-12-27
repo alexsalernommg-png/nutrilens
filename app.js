@@ -330,10 +330,19 @@ async function searchOnline() {
 const mealSel = (m) => `<label>Pasto<select id="meal" data-c="meal">${Object.entries(MEALS).map(([k, n]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
 
 // Calcola una porzione aperta, sempre a partire da ciò che è scritto nel campo.
-const pcalc = (s) => { const g = r1(s.unit === 'pz' ? num(s.qty) * s.f.pz : num(s.qty)); return { g, t: totals([{ ...s.f, g, est: s.est }]) }; };
+// Il peso scritto è quello dell'intero piatto. Si mangia la parte indicata (porzioni mangiate su porzioni fatte), il resto va in dispensa.
+const pcalc = (s) => { const tot = r1(s.unit === 'pz' ? num(s.qty) * s.f.pz : num(s.qty)), np = Math.max(1, num(s.np) || 1), mp = Math.max(0, num(s.mp)); const g = r1(tot * mp / np); return { tot, g, rest: r1(Math.max(0, tot - g)), t: totals([{ ...s.f, g, est: s.est }]) }; };
+// Il resto di un piatto torna in dispensa: stesso alimento se c'è già, altrimenti una voce nuova senza scadenza.
+function toPantry(f, qty) {
+  const name = String(f.name || f.n || 'Alimento').slice(0, 80), st = f.state === 'crudo' || f.state === 'cotto' ? f.state : '';
+  const hit = S.pantry.find((p) => plain(p.name) === plain(name) && (p.state || '') === st);
+  if (hit) { hit.qty = r1(hit.qty + qty); return; }
+  S.pantry.push({ id: uid(), name, code: '', ...cleanN(f), state: st, por: 0, pz: 0, qty: r1(qty), exp: '' });
+}
 function pout(s) {
-  const { g, t } = pcalc(s), p = s.f.pid && S.pantry.find((x) => x.id === s.f.pid), have = p ? r1(p.qty + (s.old?.pid === p.id ? s.old.used || 0 : 0)) : 0;
+  const { g, tot, rest, t } = pcalc(s), p = s.f.pid && S.pantry.find((x) => x.id === s.f.pid), have = p ? r1(p.qty + (s.old?.pid === p.id ? s.old.used || 0 : 0)) : 0;
   return `<p style="font-size:20px"><b>${R(t.k)} kcal</b>${s.unit === 'pz' ? ` <span class="dim">(${g} g)</span>` : ''}<br><small>${macro(t)}${s.est ? ', ' + range(t) : ''}</small></p>
+  ${rest > 0 ? `<small>Ne mangi ${g} g su ${tot} g: ${rest} g vanno in dispensa.</small>` : ''}
   ${p ? `<small>${g > have ? `In dispensa ne risultano solo ${have} g.` : `In dispensa ne resteranno ${r1(have - g)} g.`}</small>` : ''}
   ${g && (g < 3 || g > 900) ? '<div class="warn">Quantità insolita: controlla se intendevi pezzi o grammi.</div>' : ''}`;
 }
@@ -487,7 +496,8 @@ const V = {
     <input id="q" type="search" placeholder="Cerca, per esempio lasagne" aria-label="Cerca un alimento" data-i="q" value="${esc(s.q || '')}" autocomplete="off"><div id="res">${rlist()}</div><button class="btn2" data-a="manual">Inserisci a mano</button>`,
   portion: (s) => `${top(s.f.name)}${msg(s.msg)}
     ${s.f.pz ? `<div class="chips"><button data-a="unit" data-v="g" aria-pressed="${s.unit === 'g'}">Grammi</button><button data-a="unit" data-v="pz" aria-pressed="${s.unit === 'pz'}">Pezzi da ${s.f.pz} g</button></div>` : ''}
-    <label>${s.unit === 'pz' ? 'Pezzi' : 'Grammi'}<input id="qty" class="gr" inputmode="decimal" data-i="qty" value="${esc(s.qty)}"></label>
+    <label>${s.unit === 'pz' ? 'Pezzi' : 'Grammi'} del piatto intero<input id="qty" class="gr" inputmode="decimal" data-i="qty" value="${esc(s.qty)}"></label>
+    <div class="duo"><label>In quante porzioni è diviso<input id="np" class="gr" inputmode="decimal" data-i="np" value="${esc(s.np)}"></label><label>Quante ne mangi<input id="mp" class="gr" inputmode="decimal" data-i="mp" value="${esc(s.mp)}"></label></div>
     ${s.unit === 'g' && s.f.por ? `<div class="chips">${[['Piccola', .6], ['Media', 1], ['Grande', 1.5]].map(([n, x]) => `<button data-a="por" data-v="${x}">${n}, ${R(s.f.por * x)} g</button>`).join('')}</div>` : ''}
     <div class="chips"><button data-a="est" data-v="1" aria-pressed="${s.est}">A occhio</button><button data-a="est" data-v="" aria-pressed="${!s.est}">Pesato</button></div>
     <div id="out">${pout(s)}</div><button class="btn" data-a="psave">${s.old ? 'Salva' : 'Aggiungi a ' + MEALS[s.meal].toLowerCase()}</button>${s.old ? '<button class="btn2" data-a="del">Togli dal pasto</button>' : ''}`,
@@ -579,7 +589,7 @@ async function gotCode(code, s) {
   sheet({ t: 'food', to: s.to, meal: s.meal, f: { exp: '', ...f }, msg: r.miss ? 'Prodotto non in archivio: copia i valori dall’etichetta. Lo ricorderò.' : r.net ? 'Archivio prodotti non raggiungibile qui: copia i valori dall’etichetta. Lo ricorderò.' : f.k ? 'Trovato. Confronta i valori con l’etichetta.' : 'Trovato, ma senza calorie: aggiungile dall’etichetta.' });
 }
 function portion(f, meal, old, m) {
-  sheet({ t: 'portion', f: { ...f, name: f.name || f.n }, meal, old, m, unit: 'g', qty: String(old ? old.g : R(f.por || 100)), est: old ? old.est : true });
+  sheet({ t: 'portion', f: { ...f, name: f.name || f.n }, meal, old, m, unit: 'g', qty: String(old ? old.g : R(f.por || 100)), np: '1', mp: '1', est: old ? old.est : true });
 }
 // Dettatura. Su iPhone il riconoscimento può restare appeso senza dare né testo né errore:
 // ogni ascolto parte da zero, si chiude da solo e ha un tempo massimo.
@@ -708,13 +718,14 @@ const A = {
   },
   pick(v) { const x = found[+v]; portion(x.o, ui.sheet.meal); }, manual() { sheet({ t: 'food', to: 'meal', meal: ui.sheet.meal, f: { name: ui.sheet.q || '', k: '', p: '', c: '', f: '', state: '' } }); },
   edit(v, b) { const e = peek(ui.d).meals[b.dataset.m].find((x) => x.id === v), t = lookup(e.n, e.state, FOODS); portion({ ...e, name: e.n, por: 0, pz: t && !t.partial ? t.food.pz : 0 }, b.dataset.m, e, b.dataset.m); },
-  unit(v) { const s = ui.sheet, g = pcalc(s).g; s.unit = v; s.qty = String(v === 'pz' ? r1(g / s.f.pz) || 1 : g); draw(); },
+  unit(v) { const s = ui.sheet, g = pcalc(s).tot; s.unit = v; s.qty = String(v === 'pz' ? r1(g / s.f.pz) || 1 : g); draw(); },
   por(v) { const s = ui.sheet; s.qty = String(R(s.f.por * v)); s.est = true; draw(); }, est(v) { ui.sheet.est = !!v; draw(); },
   psave() {
-    const s = ui.sheet, { g } = pcalc(s); if (!g) { s.msg = 'Scrivi una quantità.'; return draw(); }
+    const s = ui.sheet, { g, rest } = pcalc(s); if (!g) { s.msg = 'Scrivi una quantità.'; return draw(); }
+    if (num(s.mp) > (num(s.np) || 1)) { s.msg = 'Non puoi mangiarne più porzioni di quante ne hai fatte.'; return draw(); }
     const u = snap();
-    if (s.old) { const e = s.old; give(e); e.g = g; e.est = s.est; if (e.pid) take(e); toastAfter('Porzione aggiornata.', u); }
-    else { const e = entry({ ...s.f, id: uid(), n: s.f.name, g, est: s.est, used: 0 }); if (e.pid) take(e); const l = (day().meals[s.meal] ||= []); l.push(e); stampTime(ui.d, s.meal, [e], l.length === 1); ui.tab = 'oggi'; toastAfter(`${s.f.name}: aggiunto.`, u); }
+    if (s.old) { const e = s.old; give(e); e.g = g; e.est = s.est; if (e.pid) take(e); else if (rest > 0) toPantry(e, rest); toastAfter('Porzione aggiornata.', u); }
+    else { const e = entry({ ...s.f, id: uid(), n: s.f.name, g, est: s.est, used: 0 }); if (e.pid) take(e); else if (rest > 0) toPantry(e, rest); const l = (day().meals[s.meal] ||= []); l.push(e); stampTime(ui.d, s.meal, [e], l.length === 1); ui.tab = 'oggi'; toastAfter(rest > 0 ? `${s.f.name}: ${g} g mangiati, ${rest} g in dispensa.` : `${s.f.name}: aggiunto.`, u); }
   },
   del() { const s = ui.sheet, u = snap(); give(s.old); const l = day().meals; l[s.m] = l[s.m].filter((x) => x !== s.old); toastAfter('Tolto dal pasto.', u); },
   again(v) { const u = snap(); copyItems(peek(addDays(ui.d, -1)).meals[v], v); toastAfter('Pasto ripetuto.', u); },
@@ -797,7 +808,7 @@ function toastAfter(t, u) { save(); close(); render(); toast(t, u); }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b.dataset.v, b); else if (e.target === dlg) close(); });
 document.addEventListener('input', (e) => {
   const k = e.target.dataset.i, v = e.target.value, s = ui.sheet; if (!k || !s) return; const n = +e.target.dataset.n;
-  if (k === 'q') { s.q = v; $('#res').innerHTML = rlist(); } else if (k === 'qty') { s.qty = v; $('#out').innerHTML = pout(s); } else if (k === 'code') s.code = v; else if (k === 'raw') s.raw = v; else if (k === 'ptxt') s.ptxt = v; else if (k === 'lt') s.lt = v; else if (k === 'ig') s.f.g = v; else if (k === 'pg') { const [j, i] = e.target.dataset.n.split('.'); s.sel[j][i] = v; $('#ct').innerHTML = ptot(s); } else if (k === 'cg') { s.sel[n] = v; $('#ct').innerHTML = ctot(s); } else if (k === 'kname') s.name = v;
+  if (k === 'q') { s.q = v; $('#res').innerHTML = rlist(); } else if (k === 'qty' || k === 'np' || k === 'mp') { s[k] = v; $('#out').innerHTML = pout(s); } else if (k === 'code') s.code = v; else if (k === 'raw') s.raw = v; else if (k === 'ptxt') s.ptxt = v; else if (k === 'lt') s.lt = v; else if (k === 'ig') s.f.g = v; else if (k === 'pg') { const [j, i] = e.target.dataset.n.split('.'); s.sel[j][i] = v; $('#ct').innerHTML = ptot(s); } else if (k === 'cg') { s.sel[n] = v; $('#ct').innerHTML = ctot(s); } else if (k === 'kname') s.name = v;
   else if (k === 'extext') { s.ext = v; s.f.exp = parseDate(v, today()) || ''; $('#exo').innerHTML = exout(s); } else if (k === 'fqty') s.f.qty = v; else if (k === 'name' || 'kpcf'.includes(k)) s.f[k] = v;
   else if (k[0] === 'd') { const f = S.draft.list[n]; if (k === 'dn') { f.name = v; f.unsure = false; f.ref = ''; } else if (k === 'dr') f.raw = num(v); else if (k === 'ds') f.sg = num(v); else if (k === 'dg') f.g = num(v); else f.k100 = v; $('#di' + n).textContent = dinfo(f); $('#dt').innerHTML = dtot(); save(); }
 });
