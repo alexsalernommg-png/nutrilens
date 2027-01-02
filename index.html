@@ -87,6 +87,14 @@ video{width:100%;border-radius:18px;background:#000;aspect-ratio:4/3;object-fit:
 .shot{width:100%;max-height:44vh;object-fit:contain;border-radius:18px;background:var(--soft)}details{display:grid;gap:10px}summary{min-height:44px;display:flex;align-items:center;color:var(--dim);cursor:pointer}details[open]>*+*{margin-top:10px}details .btn2{width:100%}
 .when label{font-size:15px}input[type=time]{-webkit-appearance:none}.when input{width:132px;flex:none}
 .exp{color:var(--red);font-weight:700}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.wk button{border-radius:14px;background:var(--soft);display:grid;justify-items:center;align-content:center;gap:3px;min-height:74px;font-size:12px;line-height:1.15}.wk b{font-size:13px}.wk .now{outline:2.5px solid var(--act)}.wk i{width:9px;height:9px;border-radius:50%;background:var(--dim)}.wk .on i,.dot.on{background:#7a3f8f}.wk .alt i,.dot.alt{background:#e59a2f}.wk .off i,.dot.off{background:#7fb069}
+.sh .slot{display:flex;align-items:baseline;gap:8px;border-left:4px solid var(--line);padding-left:10px}.slot h3{flex:1}.slot.c{border-color:var(--c)}.slot.p{border-color:var(--p);}.slot.g{border-color:var(--f)}.slot.v{border-color:#7fb069}
+.opt button:disabled{opacity:.45}.opt small.exp{color:var(--red)}
+.pt{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:15px;padding:6px 0 10px}.pt b{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.pt .pl{padding-left:14px;color:var(--dim)}
+#pv{overflow:auto;border-radius:16px;background:#fff;max-height:66dvh;-webkit-overflow-scrolling:touch}#pv canvas{display:block}
+.pnav{display:grid;grid-template-columns:48px 1fr 48px;gap:8px;align-items:center;text-align:center}.pnav .btn2{padding:0;font-size:22px}
+.wat{display:grid;gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px}.wat>i{height:9px;border-radius:5px;background:var(--soft);overflow:hidden;display:block}.wat>i i{display:block;height:100%;background:#3f8fd0;border-radius:5px}
+.notes{display:grid;gap:8px;font-size:14px;padding-left:18px;margin:0}
 </style>
 </head>
 <body>
@@ -99,6 +107,7 @@ video{width:100%;border-radius:18px;background:#000;aspect-ratio:4/3;object-fit:
 <script src="core.js"></script>
 <script src="diet.js"></script>
 <script src="plan.js"></script>
+<script src="protocol.js"></script>
 <script src="plate.js"></script>
 <script src="art.js"></script>
 <script src="online.js"></script>
